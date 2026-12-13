@@ -102,8 +102,16 @@ else:
         daemon.wait(timeout=20)
         daemon=start()
         assert 'Return original' in call('eval','(stellar.core/owner-outcomes)')['value']
-        call('outcome','answer',uid,str(decision['version']),'Return original')
-        result=wait(['running','queued'])
+        # Exercise the actual decision handler via a private test daemon.
+        def answer(caller,version):
+            msg='{"id" "%s" "choice" "Return original" "version" %d}'%(uid,version)
+            header=json.dumps('POST /api/action HTTP/1.1\r\nX-Stellar-Decision: 1\r\n\r\n')
+            expr='(stellar.core/queue-phone-answer {:caller "%s"} %s %s)'%(caller,header,msg)
+            return call('eval',expr)['value']
+        assert ':ok false' in answer('guest',decision['version'])
+        assert ':ok false' in answer('owner',decision['version']-1)
+        assert ':queued true' in answer('owner',decision['version'])
+        result=wait(['decision','running','queued'])
         assert result['state']=='review',result['tasks']
         assert len(requests)==2
         assert not sp.check_output(['git','diff'],cwd=repo)

@@ -447,7 +447,7 @@ async function today(){
   if(!matching.length)continue
   $('#body').append(el('h3',title+' · '+matching.length))
   const box=el('div','','list')
-  for(const r of matching)box.append(item(r.goal,activity[r.state]||r.state,r.project+' · '+r.done+'/5 · '+r.head.slice(0,8),()=>showOutcome(r.id)))
+  for(const r of matching)box.append(item(r.goal,activity[r.state]||r.state,r.project+' · '+r.done+'/'+r.total+' · '+r.head.slice(0,8),()=>showOutcome(r.id)))
   $('#body').append(box)
  }
 }
@@ -479,12 +479,12 @@ async function showOutcome(id,through){
  for(const [name,t] of Object.entries(r.tasks)){
   const b=button('',()=>{
    const data=t.receipt||{}
-   evidence.replaceChildren(el('h3',phaseName[name]+' · '+t.state),
+   evidence.replaceChildren(el('h3',(phaseName[name]||name)+' · '+t.state),
      el('p',t.needs.length?'Requires '+t.needs.map(k=>phaseName[k]).join(' and '):'Can start immediately'),
      el('pre',[t.error,data.command,data.output,data.patch,data.review,data.tree&&'Tree '+data.tree,data.guest&&'Guest '+data.guest+' · exit '+data.exit,t.lease&&'Lease '+t.lease].filter(Boolean).join('\n')||'Waiting for a receipt.'))
   })
   b.dataset.state=t.state
-  b.append(el('b',phaseName[name]),el('small',t.state));graph.append(b)
+  b.append(el('b',phaseName[name]||name),el('small',t.state));graph.append(b)
  }
  openDialog(through?'Earlier observation':(!r.current?'Source changed':activity[r.state]||r.state),
   el('h3',r.goal),el('p',r.project+' · '+r.workflow+' · '+r.head.slice(0,9)+' · up to '+r.limit+' at once · '+r.seconds+'s · draft only'),
@@ -493,7 +493,15 @@ async function showOutcome(id,through){
  if(r.answer)$('#body').append(el('p','Decision · '+r.answer))
  const act=async(op,...args)=>{await outcome(op,id,String(r.version),...args);await showOutcome(id)}
  if(!through){
-  if(r.state==='planned'&&r.current)action('Start checks',()=>act('start'))
+  if(r.state==='planned'&&r.current){
+   for(const [name,cmd] of Object.entries(r.checks||{})){
+    const label=el('label',name+' · '+cmd,'pick'),box=el('input')
+    box.type='checkbox';box.checked=r.selected.includes(name)
+    box.onchange=handle(()=>act('toggle',name))
+    label.prepend(box);$('#body').append(label)
+   }
+   action('Start checks',()=>act('start'))
+  }
   if(r.state==='decision'&&r.current){
    $('#body').append(el('h3',r.question))
    for(const answer of r.choices)action(answer,()=>act('answer',answer))

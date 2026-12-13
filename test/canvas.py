@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='canvas-') as root, ThreadingHTTPServer(
 (ns test.projects (:require [stellar.project :as project]))
 (project/register! :checkout
  {:root "%s" :workflows {:enable {:control "test -s feature.py" :check "python3 feature.py"
- :failure "disabled" :inputs ["feature.py"] :edit ["feature.py"] :packages ["python3"]
+ :failure "disabled" :checks {:syntax "python3 -m py_compile feature.py"} :inputs ["feature.py"] :edit ["feature.py"] :packages ["python3"]
  :edits [{:path "feature.py" :before "False" :after "True"}]}}})
 #+end_src
 """ % home)

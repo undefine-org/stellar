@@ -26,7 +26,7 @@ def tick():
                     'Promote a fresh reviewed workflow to change scope.')
             if any(r['state'] in ACTIVE or time.time()-r['time']/1000<int(minutes)*60 for r in previous):
                 continue
-            candidate=plan(old['root'],goal,workflow,parent=uid)
+            candidate=plan(old['root'],goal,workflow,parent=uid,checks=old.get('selected'))
             if candidate['grant']!=old['grant']:
                 raise ValueError('The original grant changed. Review a new plan.')
             from engine import append, change

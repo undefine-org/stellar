@@ -11,6 +11,7 @@ from project import discover, require
 
 def summary(row):
     out={k:row.get(k) for k in ('id','project','goal','workflow','head','tree','time','version','state','question','choices','answer')}
+    out['total']=len(row['tasks'])
     out['done']=sum(t['state']=='done' for t in row['tasks'].values())
     if row['state'] in ('review','resolved') and not current(row):
         out['state']='stale'
@@ -31,15 +32,15 @@ def main():
     create.add_argument('goal')
     create.add_argument('--workflow')
     create.add_argument('--include',action='append',default=[])
-    for op in ('show','branch','history','start','pause','resume','stop','answer','revoke','reconcile','promote','patch'):
+    for op in ('show','branch','history','start','pause','resume','stop','answer','revoke','reconcile','promote','patch','toggle'):
         cmd=sub.add_parser(op)
         cmd.add_argument('id')
         if op=='show':
             cmd.add_argument('--through',type=int,default=2**63-1)
             cmd.add_argument('--at',type=int,default=2**63-1)
-        if op in ('start','pause','resume','stop','answer','revoke','reconcile'):
+        if op in ('start','pause','resume','stop','answer','revoke','reconcile','toggle'):
             cmd.add_argument('version',type=int)
-        if op in ('answer','reconcile'):
+        if op in ('answer','reconcile','toggle'):
             cmd.add_argument('value')
     args=p.parse_args()
     op=args.cmd
@@ -76,7 +77,7 @@ def main():
         sys.stdout.write(row['tasks']['draft']['receipt']['patch'])
         return None
     if op=='branch':
-        return plan(row['root'],row['goal'],row['workflow'],row['include'],row['id'])
+        return plan(row['root'],row['goal'],row['workflow'],row['include'],row['id'],row.get('selected'))
     if op=='promote':
         require(row['state']=='review' and current(row) and not row['include'],'Use a current committed review')
         folder=home()/'workflows'

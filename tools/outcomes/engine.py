@@ -33,9 +33,13 @@ def db():
     try:
         conn.execute('CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT, at INTEGER, reason TEXT, body TEXT)')
         conn.execute('CREATE INDEX IF NOT EXISTS by_id ON events(id,seq)')
+        conn.execute('CREATE TABLE IF NOT EXISTS latest(id TEXT PRIMARY KEY,seq INTEGER,state TEXT)')
+        conn.execute('CREATE INDEX IF NOT EXISTS by_state ON latest(state,seq)')
         before = conn.total_changes
         with conn:
             conn.execute('BEGIN IMMEDIATE')
+            if not conn.execute('SELECT 1 FROM latest LIMIT 1').fetchone():
+                conn.execute("INSERT OR IGNORE INTO latest SELECT id,seq,json_extract(body,'$.state') FROM events WHERE seq IN (SELECT max(seq) FROM events GROUP BY id)")
             yield conn
         if conn.total_changes!=before:
             mobile_snapshot(conn)
@@ -48,7 +52,8 @@ def mobile_snapshot(c):
     with (home()/'mobile.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         cards=[]
-        for r in rows(c):
+        for (body,) in c.execute("SELECT body FROM latest JOIN events USING(seq) WHERE json_extract(body,'$.mobile')=1 ORDER BY seq DESC LIMIT 30"):
+            r=json.loads(body)
             if r.get('mobile'):
                 card={k:r[k] for k in ('id','project','root','version','goal','state','time','head','workflow','answer')}
                 card.update(choices=r['choices'] if r['state']=='decision' else [],question=r['question'] if r['state']=='decision' else None,
@@ -65,8 +70,9 @@ def mobile_snapshot(c):
 def append(c,row,reason):
     row['version'] = row.get('version',0)+1
     row['time'] = time.time_ns()//1000000
-    c.execute('INSERT INTO events(id,at,reason,body) VALUES(?,?,?,?)',
+    event=c.execute('INSERT INTO events(id,at,reason,body) VALUES(?,?,?,?)',
               (row['id'],row['time'],reason,json.dumps(row)))
+    c.execute('INSERT OR REPLACE INTO latest VALUES(?,?,?)',(row['id'],event.lastrowid,row['state']))
     return row
 
 
@@ -77,9 +83,10 @@ def read(c,uid,through=2**63-1,when=2**63-1):
     return json.loads(hit[0])
 
 
-def rows(c):
+def rows(c,states=None):
+    where=('WHERE latest.state IN ('+','.join('?' for _ in states)+')') if states else ''
     return [json.loads(r[0]) for r in c.execute(
-        'SELECT body FROM events WHERE seq IN (SELECT max(seq) FROM events GROUP BY id) ORDER BY seq DESC')]
+        'SELECT body FROM latest JOIN events USING(seq) '+where+' ORDER BY seq DESC',states or ())]
 
 
 def grants():
@@ -119,7 +126,7 @@ def freeze(row,registry=None):
     return files,w
 
 
-def plan(directory,goal,workflow=None,include=(),parent=None):
+def plan(directory,goal,workflow=None,include=(),parent=None,checks=None):
     info = discover(directory)
     root = Path(info['root'])
     require(0<len(goal.strip())<=2000,'Describe the outcome in 1–2000 characters.')
@@ -139,16 +146,23 @@ def plan(directory,goal,workflow=None,include=(),parent=None):
     choices = w.get('choices',{})
     require(not choices or (w.get('question') and len(choices)>=2),'Name the decision and options.')
     require(all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,79}',k) for k in choices),'Use short choice labels.')
+    available=w.get('checks',{})
+    require(isinstance(available,dict) and len(available)<=12 and
+            all(re.fullmatch(r'[a-z][a-z0-9-]{0,31}',k) and k not in GRAPH and isinstance(v,str) and v
+                for k,v in available.items()),'Use up to 12 named guest checks.')
+    selected=sorted(available if checks is None else set(checks))
+    require(set(selected)<=set(available),'Unknown verification step')
+    graph={**GRAPH,**{name:['draft'] for name in selected}}
     model = bool(w.get('model'))
     require(model or choices or w.get('edits'),'Grant a scoped model or configure exact edits.')
     row = dict(id=secrets.token_hex(8),project=project,root=str(root),workflow=workflow,
                goal=goal,parent=parent,head=info['head'],tree=signature(files),include=list(include),
                omitted=[f for f in info['changes'] if f not in include],inputs=sorted(files),
                edit=w['edit'],grant=grant,limit=limit,seconds=w.get('seconds',900),
-               commands=[w['check'],w['control']],packages=w['packages'],model=model,mobile=registry[project].get('mobile') is True,
+               checks=available,selected=selected,commands=[w['check'],w['control']],packages=w['packages'],model=model,mobile=registry[project].get('mobile') is True,
                question=w.get('question'),choices=list(choices),answer=None,
                builder=os.environ['STELLAR_ECVM_HOST'],release=os.environ['ECVM_BUILD_RELEASE'],
-               state='planned',tasks={k:dict(needs=v,state='waiting') for k,v in GRAPH.items()})
+               state='planned',tasks={k:dict(needs=v,state='waiting') for k,v in graph.items()})
     with db() as c:
         return append(c,row,'Plan proposed')
 
@@ -184,7 +198,14 @@ def change(uid,version,action,value=None):
     state=row['state']
     if action in ('start','resume','answer'):
         freeze(row)
-    if action=='start' and state=='planned':
+    if action=='toggle' and state=='planned' and value in row.get('checks',{}):
+        if value in row['tasks']:
+            row['tasks'].pop(value)
+            row['selected'].remove(value)
+        else:
+            row['tasks'][value]=dict(needs=['draft'],state='waiting')
+            row['selected'].append(value)
+    elif action=='start' and state=='planned':
         row['deadline']=time.time()+row['seconds']
         row['state']='queued'
     elif action=='pause' and state in ('running','queued'):
@@ -195,9 +216,9 @@ def change(uid,version,action,value=None):
     elif action=='answer' and state=='decision' and value in row['choices']:
         row['answer']=value
         advance(row)
-    elif action=='stop' and state in ACTIVE:
+    elif action=='stop' and state in ('running','queued','paused','decision'):
         row['state']='stopped'
-    elif action=='revoke' and state in ACTIVE:
+    elif action=='revoke' and state in ('running','queued','paused','decision'):
         row['state']='revoked'
     elif action=='reconcile' and state=='uncertain' and value=='released':
         row['state']='stopped'
@@ -205,6 +226,8 @@ def change(uid,version,action,value=None):
         raise ValueError('Action unavailable in this state')
     with db() as c:
         require(read(c,uid)['version']==version,'Concurrent change')
+        if action in ('start','resume','answer'):
+            require(time.time()<row['deadline'],'Budget expired. Branch a fresh plan.')
         if action=='start':
             require(not any(r['state'] in ACTIVE and r['root']==row['root'] and
                             r['workflow']==row['workflow'] and r['tree']==row['tree'] for r in rows(c)),
@@ -231,7 +254,7 @@ def execute(row,name):
                                    dict(goal=row['goal'],decision=row['answer'],files=context)))['edits']
         candidate,patch = draft(files,edits,row['edit'])
         return dict(patch=patch,edits=edits,tree=signature(candidate))
-    if name in ('verify','review'):
+    if name in ('verify','review') or name in row.get('checks',{}):
         receipt = tasks['draft']['receipt']
         files,patch = draft(files,receipt['edits'],row['edit'])
         require(signature(files)==receipt['tree'],'Candidate mismatch')
@@ -246,7 +269,7 @@ def execute(row,name):
             else:
                 report = dict(reason='Scope and whitespace passed. No semantic model review.')
             return dict(tree=signature(files),review=report['reason'])
-    cmd = w['control'] if name=='control' else w['check']
+    cmd = w['control'] if name=='control' else w.get('checks',{}).get(name,w['check'])
     return guest(files,cmd,w['packages'],tasks[name]['lease'],row['seconds'])
 
 
@@ -271,7 +294,7 @@ def settle(uid,name,lease,future):
             # Wait for the independent control before declaring it resolved.
         elif w['failure'] not in receipt['output']:
             outcome,error='failed','The baseline failed for a different reason.'
-    elif outcome=='done' and name in ('control','verify') and receipt['exit']!=0:
+    elif outcome=='done' and name not in ('draft','review','baseline') and receipt['exit']!=0:
         outcome,error='failed','Check did not pass.'
     with db() as c:
         row=read(c,uid)
@@ -314,7 +337,7 @@ def work(capacity=4):
                         settle(*running.pop(future)[:3],future)
                 launched=False
                 with db() as c:
-                    for row in sorted(rows(c),key=lambda r:(last.get(r['root'],0),r['time'])):
+                    for row in sorted(rows(c,('queued','running')),key=lambda r:(last.get(r['root'],0),r['time'])):
                         if len(running)>=capacity:
                             break
                         if row['state'] not in ('queued','running'):
@@ -337,5 +360,9 @@ def work(capacity=4):
                                 break
                 if not launched:
                     if not running:
-                        return
+                        # Avoid a missed wakeup if another launcher raced our final idle check.
+                        with db() as c:
+                            if not rows(c,('queued','running')):
+                                fcntl.flock(lock,fcntl.LOCK_UN)
+                                return
                     time.sleep(.15)

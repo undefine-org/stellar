@@ -147,3 +147,52 @@ class Outcomes(unittest.TestCase):
             self.assertEqual('resolved',self.run_until_idle(self.act(self.plan(),'start'))['state'])
         with patch.object(e,'guest',return_value=dict(exit=2,output='missing runtime')):
             self.assertEqual('failed',self.run_until_idle(self.act(self.plan(),'start'))['state'])
+
+    def test_optional_checks(self):
+        self.workflow['checks']={'integration':'test full'}
+        plan=self.plan()
+        self.assertIn('integration',plan['tasks'])
+        without=self.act(plan,'toggle','integration')
+        self.assertNotIn('integration',without['tasks'])
+        with self.assertRaises(ValueError):
+            self.act(without,'toggle','unregistered')
+        plan=self.act(without,'toggle','integration')
+        decision=self.run_until_idle(self.act(plan,'start'))
+        review=self.run_until_idle(self.act(decision,'answer','Reject'))
+        self.assertEqual('review',review['state'])
+        self.assertEqual(review['tasks']['verify']['receipt']['tree'],
+                         review['tasks']['integration']['receipt']['tree'])
+
+    def test_project_capacity(self):
+        # Two separate projects share the global scheduler. Keep each at one guest.
+        import shutil
+        other=self.root.parent/'second'
+        shutil.copytree(self.root,other)
+        self.reg['shop']['max-live']=1
+        self.reg['other']=dict(self.reg['shop'],root=str(other))
+        self.act(self.plan(),'start')
+        self.act(e.plan(other,'fix retry'),'start')
+        concurrent={}
+        peak=0
+        guard=threading.Lock()
+        barrier=threading.Barrier(2,timeout=10)
+        real=e.execute
+        def execute(row,name):
+            nonlocal peak
+            with guard:
+                root=row['root']
+                concurrent[root]=concurrent.get(root,0)+1
+                assert concurrent[root]<=1
+                peak=max(peak,sum(concurrent.values()))
+            if name=='baseline':
+                barrier.wait()
+            try:
+                return real(row,name)
+            finally:
+                with guard:
+                    concurrent[root]-=1
+        with patch.object(e,'execute',execute):
+            e.work(4)
+        self.assertEqual(peak,2)
+        with e.db() as c:
+            self.assertEqual([r['state'] for r in e.rows(c)],['decision','decision'])
