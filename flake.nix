@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/6510408d147d8c5e6d76043e899e9251756f6a75";
     # Native ECVM SDK, descriptor recovery and current namespaces.
     enchant = {
-      url = "github:enchant-lang/enchant/ac10a16e8b6381a0dcfef35c56793108effa4a33";
+      url = "github:enchant-lang/enchant/b2552bc57d030f6ad1e2a03f252df299a4b187e9";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # ecwm, the Wayland compositor behind `loom-mux desktop`, is pinned separately.

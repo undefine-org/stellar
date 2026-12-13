@@ -11,17 +11,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797169573,
-        "narHash": "sha256-9QVsJkYrgEKqp4j4+pSTgONF/9xpXHp5hPiAOVU6RT4=",
+        "lastModified": 1797169932,
+        "narHash": "sha256-WnJRSmTI0Ln2K8scdUBW32j8J8GID9CqBxs0AALkYoc=",
         "owner": "enchant-lang",
         "repo": "enchant",
-        "rev": "ac10a16e8b6381a0dcfef35c56793108effa4a33",
+        "rev": "b2552bc57d030f6ad1e2a03f252df299a4b187e9",
         "type": "github"
       },
       "original": {
         "owner": "enchant-lang",
         "repo": "enchant",
-        "rev": "ac10a16e8b6381a0dcfef35c56793108effa4a33",
+        "rev": "b2552bc57d030f6ad1e2a03f252df299a4b187e9",
         "type": "github"
       }
     },

@@ -21,7 +21,7 @@ core source archive excludes prebuilt browser and mobile runtime images.
 
 ## Enchant
 
-The core follows the Enchant flake at `ac10a16e8` (0.61.6). Nix builds
+The core follows the Enchant flake at `b2552bc57` (0.61.6). Nix builds
 the upstream interpreter and its standard libraries together. Upstream now
 provides descriptor storage, terminal adoption and TCP peer lookup.
 Stellar applies no local runtime patches.
@@ -49,13 +49,10 @@ export STELLAR_ECVM_SDK="$PWD/result-sdk/packages/ecvm"
 export STELLAR_ECVM_HOST=my-builder
 export ECVM_BUILD_HOST="$STELLAR_ECVM_HOST"
 export ECVM_NATIVE_BIN="$PWD/result-runtime/bin/enchant-native"
-export ECVM_BUILD_RELEASE=$(bash tools/stage-ecvm.sh)
+ECVM_BUILD_RELEASE=$("$STELLAR_ECVM_SDK/scripts/stage-build")
+export ECVM_BUILD_RELEASE
 "$STELLAR_ECVM_SDK/scripts/check-workspace"
 ```
-
-The staging helper copies the read-only SDK into temporary storage and
-updates two ecinit Nix imports for the 0.61.6 namespace change. It never
-modifies the installed runtime or the shared builder service.
 
 See `result-sdk/packages/ecvm/README.md` for builder prerequisites.
 Pass the Stellar host and release path to the daemon. For source tests
