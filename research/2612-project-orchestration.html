@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>Stellar · A change under review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101319;color:#f8f4ea;font:15px/1.55 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:25px}
+header,nav,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{padding-bottom:22px;border-bottom:1px solid #303743}header strong{font-size:21px}header span{margin-right:auto}small,span,p{color:#b8c1cd}small{letter-spacing:.08em;text-transform:uppercase;font-size:11px;font-weight:650}
+h1{font-size:clamp(29px,4vw,46px);line-height:1.12;margin:16px 0;letter-spacing:-.035em}h2{font-size:22px;line-height:1.25;margin:10px 0}p{margin:8px 0 20px}button{background:#222a35;border:1px solid #384454;color:inherit;border-radius:10px;font:inherit;padding:8px 14px;cursor:pointer}button:hover,button:focus-visible{border-color:#ffca8e}button.primary{background:#ffca8e;color:#161a20;font-weight:650}button:disabled{opacity:.45;cursor:auto}
+section{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;margin:24px 0}.card,aside{padding:22px;border-radius:18px;background:#191f29;border:1px solid #303743}aside{align-self:start}.mint{color:#8de2c1}.amber{color:#ffcb93}.blue{color:#aacfff}.task{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;gap:5px 15px;padding:14px;background:#141921;margin:9px 0}.task span{grid-column:1/-1;font-size:14px}.task b{font-weight:550}.task em{font-size:13px;font-style:normal}.task[aria-pressed=true]{border-color:#84aff1}pre{white-space:pre-wrap;font:13px/1.7 monospace;background:#10141b;padding:15px;color:#bbd9ff;border-radius:10px;overflow-wrap:anywhere}.row{justify-content:space-between}.bar{padding:14px 0;border-bottom:1px solid #303743;margin-bottom:20px}details{margin-top:18px}summary{cursor:pointer;color:#bbd9ff}li{margin:9px 0;color:#b8c1cd}#story{min-height:135px}footer{font-size:13px;color:#acb7c5} @media(max-width:740px){section{grid-template-columns:1fr}main{padding:15px}.card,aside{padding:15px}.task{grid-template-columns:1fr}header span{order:3;width:100%}#story{min-height:0}}
+</style>
+<main>
+<header><strong><i class="amber">✦</i> Stellar</strong><span>Shop / Checkout service</span><small class="amber">Interactive simulation</small><button id="reset">Start over</button></header>
+<div class="row bar"><span id="base"></span><span>Isolated guests · Draft only · No customer data</span></div>
+<small class="blue">Issue 418 · Orders</small>
+<h1>One order, even if checkout retries.</h1>
+<p>Two requests with the same checkout key should return the same order. Different customers must be able to reuse a key.</p>
+<div class="card" aria-live="polite"><div id="story"></div><nav id="choices"></nav></div>
+<section><div><div class="row"><small>Plan &amp; evidence</small><button id="expand">Show dependencies</button></div><div id="tasks"></div></div>
+<aside id="details"></aside></section>
+<footer>Design study · All people, revisions, timings and results are illustrative. No commands run, no model is contacted and nothing is saved.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let phase,rev,selected,expanded,choice,stale
+const titles=['Reproduce the duplicate','Trace the retry path','Draft the fix','Verify in a fresh checkout','Review customer isolation']
+function reset(){phase=0;rev=1;selected=0;expanded=false;choice='';stale=false;render()}
+function next(label,fn,primary=false){
+ const b=document.createElement('button');b.textContent=label;b.className=primary?'primary':''
+ b.onclick=()=>{fn();render()};$('choices').append(b)
+}
+function go(n,i){phase=n;selected=i}
+function render(){
+ const base=rev===1?'a81c2d0':'b73f9aa',candidate=rev===1?'D1':'D2'
+ $('base').textContent='main · '+base+'   /   '+(stale?'Earlier draft D1':phase>=3?'Draft '+candidate:'Working copy untouched')
+ let story
+ $('choices').replaceChildren()
+ if(phase===0){
+  story=['Prism · Proposed plan','Start with two independent questions.','Can we reproduce it? Where is the order created? Only after both answers will a worker draft a patch. Up to two guests at once, 20 minutes total.']
+  next('Start investigation',()=>go(1,0),true)
+  next('Inspect scope',()=>{selected=2;expanded=true;$('details').scrollIntoView({block:'center'})})
+ }else if(phase===1){
+  story=['Simulation · Investigation complete','Two requests created two orders.','The test reproduced the incident. The trace found a gap between checking for a key and saving the order. The existing database can enforce uniqueness per customer.']
+  next('Show the next event',()=>go(2,2),true)
+ }else if(phase===2){
+  story=['One product decision','What if the cart changes between retries?','The original request bought one item. The retry asks for two with the same key. Returning the old order could hide a change. Rejecting the retry asks the client to choose a new key.']
+  next('Reject changed carts · 409',()=>{choice='409 Conflict';go(3,3)},true)
+  next('Return the original order',()=>{choice='original order';go(3,3)})
+ }else if(phase===3){
+  story=['Verified · '+candidate,'Ready for your review.','The patch passed all four checks on '+base+'. The verifier also reproduced the original failure without the patch. Customer isolation passed an independent review.']
+  next('Inspect draft',()=>go(4,2),true)
+  if(rev===1)next('Simulate main advancing',()=>{rev=2;stale=true;go(5,3)})
+ }else if(phase===4){
+  story=['Draft · '+candidate,'The database now arbitrates competing writes.','The patch adds a unique customer and key pair. The losing request reads the winning order. A changed cart returns '+choice+'. Review migration safety before deployment.']
+  next('Review evidence',()=>go(3,3),true)
+  if(rev===1)next('Simulate main advancing',()=>{rev=2;stale=true;go(5,3)})
+ }else{
+  story=['Source changed · Proof expired','The incoming commit changes retry handling.','D1 passed on a81c2d0. Those results cannot establish what happens on b73f9aa. Keep the product decision, test the new baseline and rebuild only if the bug remains.']
+  next('Recheck on new main',()=>{stale=false;go(3,3)},true)
+  next('Inspect old results',()=>{selected=3;expanded=true;$('details').scrollIntoView({block:'center'})})
+ }
+ $('story').innerHTML='<small class="amber">'+story[0]+'</small><h2>'+story[1]+'</h2><p>'+story[2]+'</p>'
+ const source=stale?'a81c2d0':base, draft=stale?'D1':candidate
+ const done=phase>=3, tested=phase>0
+ const facts=[
+ ['Run two simultaneous requests.','2 distinct order IDs for one key.','pytest -k concurrent_retry\nExpected 1 row · observed 2\nControl with different keys passed.'],
+ ['Locate the write and its transaction.','Both requests pass the initial lookup.','POST /orders → lookup → insert\nNo database constraint covers concurrent inserts.'],
+ ['Write only in orders/ and tests/.','One unique key per customer.','orders/schema.sql\n+ UNIQUE (customer_id, checkout_key)\norders/create.py\n+ resolve conflict against saved order\n+ changed cart → '+choice+'\ntests/test_retry.py\n+ concurrent and cross-customer cases'],
+ ['Compare the failing baseline with the draft.','4 passed · baseline failure confirmed.','pytest -k checkout_retry\n✓ concurrent retries → one order\n✓ distinct keys → distinct orders\n✓ changed cart → '+choice+'\n✓ different customer → separate order'],
+ ['Review the exact draft separately.','No cross-customer lookup found.','The constraint and lookup both use customer_id.\nOpen deployment question: check for historical duplicates before migrating.']]
+ const deps=['Starts immediately','Starts immediately','Needs 1 + 2 and the product decision','Needs 3 · fresh guest','Needs 3 · independent reviewer']
+ $('tasks').replaceChildren()
+ titles.forEach((title,i)=>{
+  const complete=done||tested&&i<2,status=stale?'Earlier revision':complete?(i===0?'Reproduced':i===2?'Drafted':'Checked'):i===2&&phase===2?'Needs you':i<2?'Ready':'Waiting'
+  const b=document.createElement('button');b.className='task';b.setAttribute('aria-pressed',i===selected)
+  b.innerHTML='<b>'+ (i+1)+' · '+title+'</b><em class="'+(stale||status==='Needs you'?'amber':complete?'mint':'blue')+'">'+status+'</em><span>'+facts[i][complete?1:0]+'</span>'+(expanded?'<span class="blue">'+deps[i]+'</span>':'')
+  b.onclick=()=>{selected=i;render();if(innerWidth<741)$('details').scrollIntoView({block:'nearest'})}
+  $('tasks').append(b)
+ })
+ const complete=done||tested&&selected<2
+ $('details').innerHTML='<small class="blue">'+(complete?'Evidence':'Task brief')+' · '+source+(selected>1&&done?' / '+draft:'')+'</small><h2>'+titles[selected]+'</h2><p>'+deps[selected]+'</p><pre>'+facts[selected][complete?2:0]+'</pre><p>'+(selected===2?'Writes to a disposable copy only. No host checkout or remote writes.':'Read-only project snapshot. Temporary test data stays in the guest.')+'</p>'+(choice?'<p>Decision · Changed cart → '+choice+'</p>':'')+(rev===2?'<details><summary>Earlier evidence · D1</summary><p>On a81c2d0 the baseline failed and D1 passed four checks. The incoming retry change invalidated these results for the new revision.</p></details>':'')
+ $('expand').textContent=expanded?'Hide dependencies':'Show dependencies'
+}
+$('reset').onclick=reset
+$('expand').onclick=()=>{expanded=!expanded;render()}
+reset()
+</script></html>
