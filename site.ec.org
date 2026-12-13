@@ -78,18 +78,18 @@ The personal file inspector runs browser workers on the visitor's device.
      [:span {:class "status"} "Checking"] [:span {:class "more"} "+"]])))
 
 (def panels
-  [[(job "tests" "Test phone pairing" (str (count (result 0 "tests")) " regression tests passed"))
-    (job "archive" "Verify the release archive" (str (result 1 "files") " files match the source"))
-    (job "docs" "Check documentation" (str (count (result 2 "broken")) " broken links in TASK-WINDOWS.md"))]
-   [(job "dispatch" "Dispatch 500 jobs" "25 batches of 20 guests")
-    (job "latency" "Find slow starts" (str (result 5 "over10") " guests took over 10 seconds"))
-    (job "peak" "Check peak capacity" "100 guests live in a separate run")]
-   [(job "changes" "Summarize changes" (str (result 3 "files") " files changed"))
-    (job "build" "Check the build" (str (result 4 "passed") " steps passed"))
-    (job "risks" "Flag follow-ups" "Slow starts and broken documentation")]
+  [[(job "tests" "Run the pairing tests" (str (count (result 0 "tests")) " of " (count (result 0 "tests")) " passed"))
+    (job "archive" "Compare the download with the source" (str "All " (result 1 "files") " files identical"))
+    (job "docs" "Follow every link in the guide" (str (count (result 2 "broken")) " of " (result 2 "checked") " lead nowhere"))]
+   [(job "dispatch" "Start 500 jobs" "25 batches of 20, every answer correct")
+    (job "latency" "Time every start" (str (result 5 "over10") " took over 10 seconds"))
+    (job "peak" "Hold 100 at once" "100 ran together in a separate test")]
+   [(job "changes" "Read what changed" (str (result 3 "files") " files changed"))
+    (job "build" "Read the build log" (str (result 4 "passed") " of " (result 4 "passed") " steps passed"))
+    (job "risks" "List what is still open" "Slow starts and broken links")]
    [(job "files" "Read your selection" "Photos and videos stay on this device")
-    (job "hash" "Compare file contents" "Three local workers check for exact copies")
-    (job "review" "Review duplicates" "Export a list. No files are deleted.")]])
+    (job "hash" "Compare what is inside" "Three local workers look for exact copies")
+    (job "review" "Show you the matches" "You get a list. Nothing is deleted.")]])
 
 (defn orbit [angle]
   (let [rotation (geometry/rotate angle)]
@@ -113,7 +113,12 @@ The personal file inspector runs browser workers on the visitor's device.
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090b14">
-<title>Stellar · A workspace for people and AI agents</title>
+<title>Stellar · Hand off the work. Keep the decisions.</title>
+<meta name="description" content="Stellar is an open-source workspace on your own computer where AI agents work alongside you. Each one can work in a sealed machine of its own, keeps working after you close the window, and comes back with a report you can check.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://undefine-org.github.io/stellar/">
+<meta property="og:title" content="Stellar · Hand off the work. Keep the decisions.">
+<meta property="og:description" content="An open-source workspace where AI agents work alongside you, in sealed machines of their own, and come back with reports you can check.">
 <style>
 :root{color-scheme:dark;--cream:#fff9f1;--gold:#ffc88e;--mint:#94e7cc;--dim:#b9bfd1;--line:#ffffff20;--surface:#141724;--sky:#abcaff}
 *{box-sizing:border-box}
@@ -316,32 +321,85 @@ progress{accent-color:var(--mint);width:100%}
 #quick{width:100%;border:1px dashed #ffc88ea6;background:#ffc88e08;border-radius:9px;padding:12px;color:var(--gold)}
 #quick:hover{background:#ffc88e16}
 @media(max-width:540px){.preview{margin:6px 14px;padding:10px;font-size:12px}.preview .del,.preview .add{font-size:11px}#mini{gap:2px}#mini i{height:3px}}
+.stage{min-width:0}
+.stage .tiny{max-width:none;margin-bottom:10px}
+.modes{justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:0 0 16px}
+.modes button{min-height:40px;padding:0 16px}
+.lead{min-height:min(760px,calc(100svh - 85px));padding:56px 0 74px}
+.lead{grid-template-columns:1fr 1.06fr;gap:5%}
+.hero h1{font-size:clamp(40px,4.05vw,58px);white-space:nowrap}
+.intro p{max-width:37ch}
+.cta{display:flex;align-items:center;flex-wrap:wrap;gap:14px 26px;margin-top:32px}
+.cta .primary{margin:0}
+.deck{font-size:clamp(17px,1.42vw,21px);max-width:52ch}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:44px}
+.cards>div{background:#141724;border:1px solid var(--line);border-radius:20px;padding:26px 26px 28px}
+.cards h3{color:var(--gold);margin-bottom:10px;text-wrap:balance}
+.cards p{max-width:none;font-size:16px}
+.intro2 p+p{margin-top:14px}
+.terminal .row small{display:block;font-size:12px;color:#8d94a8}
+.steps{margin:26px 0 0;padding:0;list-style:none;counter-reset:step;display:grid;gap:14px;color:var(--dim);max-width:44ch}
+.steps li{counter-increment:step;display:grid;grid-template-columns:34px 1fr;align-items:start}
+.steps li:before{content:counter(step);grid-row:span 2;font:13px/26px monospace;width:26px;height:26px;text-align:center;border-radius:50%;border:1px solid #ffc88e8c;color:var(--gold)}
+.steps b{color:var(--cream);font-weight:570;display:block}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;padding:16px 22px;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim);align-items:start}
+.rule samp{font:13px/1.6 monospace;color:var(--mint);white-space:pre-wrap;overflow-wrap:anywhere}
+.rule:first-of-type samp{color:var(--gold)}
+#control .sheet .row{align-items:start;flex-wrap:nowrap;gap:22px}
+#control .sheet .row a{color:var(--gold);white-space:nowrap}
+.closing{text-align:center}
+.closing h2,.closing .deck{margin-left:auto;margin-right:auto}
+.closing .cta{justify-content:center}
+.closing .hint{display:block;max-width:none;margin-top:34px}
+.closing .hint a{color:var(--dim);text-decoration:underline;text-underline-offset:4px}
+@media(max-width:960px){
+ .lead{min-height:auto;padding:36px 0 52px}
+ .intro .cta{display:none}
+ .lead{grid-template-columns:1fr;gap:30px}
+ .hero h1{font-size:clamp(40px,7.4vw,64px)}
+ .cards{grid-template-columns:1fr 1fr;margin-top:30px}
+}
+@media(max-width:600px){
+ .lead{padding:22px 0 32px}
+ .modes{display:grid;padding-bottom:12px}
+ .hero h1{font-size:clamp(30px,9.7vw,54px)}
+ .lead{gap:22px}
+ .cards{grid-template-columns:1fr;gap:10px}
+ .cards>div{padding:20px}
+ .rule{grid-template-columns:1fr;gap:6px;padding:14px}
+ #control .sheet .row{flex-wrap:wrap;gap:8px}
+ .closing{text-align:left}
+ .closing h2,.closing .deck{margin-left:0}
+ .closing .cta{justify-content:flex-start}
+}
 </style>
 <div class="wrap">
 <header>
 <a class="brand" href="./"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0Q21 18 40 20Q21 22 20 40Q19 22 0 20Q19 18 20 0"/><circle cx="32" cy="7" r="3"/></svg>Stellar</a>
-<nav><a href="journal.html">Journal</a><a href="#local">Sessions</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a><button class="primary" id="get">Get Stellar</button></nav>
+<nav><a href="journal.html">Journal</a><a href="#why">Why Stellar</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a><button class="primary" id="get">Get Stellar</button></nav>
 </header>
 </div>
 <main>
 <section class="hero">
 <canvas id="space" aria-hidden="true"></canvas>
-<div class="wrap modes" role="group" aria-label="Choose a project">
-<button aria-pressed="true" id="code">Review code</button>
-<button aria-pressed="false" id="fleet">Run a fleet</button>
+<div class="wrap lead">
+<div class="intro">
+<div class="kicker">Open source · On your computer · No account</div>
+<h1>Hand off the work.<br><em>Keep the decisions.</em></h1>
+<p>Stellar is a workspace on your own computer where AI agents work alongside you. Each one can work in a sealed machine of its own, keeps working after you close the window, and comes back with a report you can check.</p>
+<div class="cta"><button class="primary get">Get Stellar</button><a class="link" href="#why">What it does for you ↓</a></div>
+</div>
+<div class="stage">
+<p class="tiny" id="examples">Real work, replayed. Pick one.</p>
+<div class="modes" role="group" aria-labelledby="examples">
+<button aria-pressed="true" id="code">Check a release</button>
+<button aria-pressed="false" id="fleet">Run 500 jobs</button>
 <button aria-pressed="false" id="team">Brief the team</button>
 <button aria-pressed="false" id="personal">Sort photos</button>
 </div>
-<div class="wrap lead">
-<div class="intro">
-<div class="kicker">A workspace for people and AI agents</div>
-<h1><span id="title">Tests passed.</span><br><em id="accent">Links failed.</em></h1>
-<p id="pitch">Run checks in parallel, each in its own virtual machine. Open the finding that needs your attention.</p>
-<a class="primary" id="action" href="#outcome">Review the fix ↓</a>
-</div>
 <div class="board">
-<div class="bar"><button id="learn"><i class="dot"></i> <span id="source">About this replay</span></button><button id="replay">↻ Replay</button></div>
-<div class="brief"><h3 id="project">Stellar 0.1.0</h3><p id="goal">Check the release before sharing it.</p></div>
+<div class="bar"><button id="learn"><i class="dot"></i> <span id="source">Real run, replayed</span></button><button id="replay">↻ Replay</button></div>
+<div class="brief"><h3 id="project">Before a release goes out</h3><p id="goal"></p></div>
 <div id="jobs">
 <div><!--jobs0--></div>
 <div hidden><!--jobs1--></div>
@@ -352,59 +410,63 @@ progress{accent-color:var(--mint);width:100%}
 <div class="preview">
 <div><span class="del">− [Find](../evidence/loom-desktop/search-2x.png)</span><span class="add">+ **Find**</span></div>
 <div hidden><span id="minicount"></span>Gold = over 10 seconds<div id="mini" aria-hidden="true"></div></div>
-<div hidden><span class="tiny">Draft · Only you can share</span><p>All 150 files match the release. Before scaling up, investigate the 52 slow starts.</p></div>
+<div hidden><span class="tiny">Draft · Only you can send it</span><p>All 150 files match the source. Before running more at once, look into the 52 slow starts.</p></div>
 <div hidden><button id="quick">+ Select photos or videos</button></div>
 </div>
-<div class="row"><span id="progress" aria-live="polite"></span><a href="#outcome" id="go">Review the fix →</a></div>
+<div class="row"><span id="progress" aria-live="polite"></span><a href="#outcome" id="go">See what came back →</a></div>
+</div>
 </div>
 </div>
 </section>
 <section class="chapter" id="outcome">
 <div class="wrap">
 <div class="report" id="patch">
-<div><div class="kicker">Documentation review</div>
-<h2>Eight links.<br><em>No screenshots.</em></h2>
-<p>The desktop guide pointed outside the published project. Readers clicked through to missing images.</p>
-<p>The patch removes stale links and keeps the instructions. It’s on the main branch. The original release stays unchanged.</p>
-<a href="https://github.com/undefine-org/stellar/commit/082790ec7674c4061cd8f01d25226224d93d0589">Review the full patch ↗</a></div>
+<div><div class="kicker">What came back</div>
+<h2>Two passed.<br><em>One needs you.</em></h2>
+<p>The tests passed. All 150 files in the download matched the source. The third worker followed every link in the desktop guide and found eight pointing at screenshots that were never published.</p>
+<p>It changed nothing. It came back with the finding and the evidence, and the decision stayed with a person. The fix went in afterwards as an ordinary patch.</p>
+<a href="https://github.com/undefine-org/stellar/commit/082790ec7674c4061cd8f01d25226224d93d0589">Read the patch ↗</a>
+<span class="hint">These workers were fixed scripts, so anyone can repeat the run exactly. An AI agent gets the same sealed machine and the same limits.</span></div>
 <div class="sheet">
 <div class="bar"><span>TASK-WINDOWS.md</span><span>8 of 33 links broken</span></div>
 <pre><span class="del">− [Find](../evidence/loom-desktop/search-2x.png)</span>
 <span class="add">+ **Find**</span>
 
   can focus a window in another session.</pre>
-<div class="bar">Missing files in the release</div><div id="links"></div>
+<div class="bar">The eight screenshots that were never there</div><div id="links"></div>
 </div>
 </div>
 <div class="report" id="trials" hidden>
-<div><div class="kicker">Recorded ECVM launches</div>
-<h2>Most start fast.<br><em>Which ones wait?</em></h2>
-<p>Each mark is one guest. Each row is a batch of 20. The gold marks took over ten seconds. Select a row to inspect it.</p>
-<div class="stats"><span><b>390 ms</b>Median</span><span><b>10.62 s</b>95th percentile</span><span><b>52</b>Slow starts</span></div>
-<p>In a separate test, 100 guests stayed active together. These lightweight probes made no model calls.</p>
+<div><div class="kicker">At scale</div>
+<h2>500 starts.<br><em>All on the record.</em></h2>
+<p>Each mark is one worker starting in a fresh virtual machine. All 500 came back with the right answer, and half were ready in under 0.4 seconds. The gold ones took more than ten. They are on the page because you would want to know.</p>
+<div class="stats"><span><b>500 / 500</b>Right answers</span><span><b>390 ms</b>Typical start</span><span><b>52</b>Slow starts</span></div>
+<p>In a separate test, 100 virtual machines ran at the same moment on one four-CPU computer. These were lightweight test jobs with no AI model involved.</p>
 <a href="https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md">Read the measurements ↗</a></div>
 <div class="sheet">
-<div class="bar">500 launches <button id="slowest" class="link">Find slowest batch</button></div>
+<div class="bar">500 starts · 20 per row <button id="slowest" class="link">Find the slowest row</button></div>
 <div id="matrix"></div>
 <div id="batchinfo" role="status"></div>
-<div class="row"><label for="batch">Batch</label><input id="batch" type="range" min="1" max="25" value="1"></div>
+<div class="row"><label for="batch">Row</label><input id="batch" type="range" min="1" max="25" value="1"></div>
 </div>
 </div>
 <div class="report" id="memo" hidden>
-<div><div class="kicker">Release handoff</div>
-<h2>One update.<br><em>Every source.</em></h2>
-<p>Give the team a short account of what shipped, what passed and where to look next. Edit the draft before you copy it.</p>
-<p><a href="https://github.com/undefine-org/stellar/compare/cab7bcf...v0.1.0">Code changes ↗</a> · <a href="https://github.com/undefine-org/stellar/actions/runs/49120457142">Build log ↗</a></p></div>
+<div><div class="kicker">The handover</div>
+<h2>It drafts.<br><em>You send.</em></h2>
+<p>Three workers read the change history, the build log and the measurements. What they found fills in this draft, with a link behind every claim.</p>
+<p>Change anything you like. It goes nowhere until you copy it.</p>
+<p><a href="https://github.com/undefine-org/stellar/compare/cab7bcf...v0.1.0">The changes ↗</a> · <a href="https://github.com/undefine-org/stellar/actions/runs/49120457142">The build log ↗</a></p></div>
 <div class="sheet">
-<div class="bar"><label for="brief">Team update · Draft only</label><button class="link" id="reset">Reset</button></div>
+<div class="bar"><label for="brief">Team update · Draft</label><button class="link" id="reset">Reset</button></div>
 <textarea id="brief" rows="12"></textarea>
 <div class="row"><button class="primary" id="copy">Copy update</button><button class="link" id="save">Download Markdown ↓</button></div></div>
 </div>
 <div class="report" id="photos" hidden>
-<div><div class="kicker">Runs on this device</div>
+<div><div class="kicker">Try it on your own files</div>
 <h2>Find copies.<br><em>Keep originals.</em></h2>
-<p>Choose photos or videos from overlapping backups. Three browser workers compare file contents, even if the names differ.</p>
-<p>Nothing is uploaded or deleted. Review exact matches and save a list for later.</p></div>
+<p>Two backups, the same holiday in both. Choose the photos and videos, and three workers in this tab compare what is inside each file, whatever it is called.</p>
+<p>Nothing is uploaded. Nothing is deleted. You get a list of exact matches and decide what to do with it.</p>
+<span class="hint">This small tool runs in your browser without Stellar. It works the same way: several workers, your device, your decision.</span></div>
 <div class="sheet">
 <div class="bar">Duplicate finder<button class="link" id="clear">Clear</button></div>
 <div id="filebox"><strong>Drop photos or videos here</strong><button id="pick" class="primary">Choose files</button>
@@ -415,21 +477,69 @@ progress{accent-color:var(--mint);width:100%}
 </div></div>
 </div>
 </section>
+<section class="chapter" id="why">
+<div class="wrap">
+<div class="kicker">What you get</div>
+<h2>Help you don’t have to <em>babysit.</em></h2>
+<p class="deck">Most AI help needs you in the room: watching the screen, keeping the window open, hoping it doesn’t touch the wrong thing. Stellar is built so you can walk away.</p>
+<div class="cards">
+<div><h3>It carries on without you</h3><p>Close the window. Lose the connection. Go to bed. Your terminals and jobs keep running on the machine, and they are waiting where you left them.</p></div>
+<div><h3>Its mistakes stay in a box</h3><p>An agent can work in a sealed virtual machine of its own: offline, with a copy of your project and none of your passwords. Whatever it breaks, it breaks in there.</p></div>
+<div><h3>Nothing goes out without your say</h3><p>By default an agent hands back a draft. Posting a comment or pushing a fix takes a permission you grant by name, and you can withdraw it.</p></div>
+<div><h3>You can check its work</h3><p>Every run leaves a short report beside the exact instructions that produced it. You see what was asked, what was done and what is still open. So does whoever picks it up tomorrow.</p></div>
+<div><h3>One helper or a hundred</h3><p>The same job runs once, or a hundred times side by side. We have held 100 virtual machines live at once on a four-CPU computer.</p></div>
+<div><h3>It’s yours</h3><p>Open source, on your own computer, with no account to create. Jobs are plain text you can read, and every part of the workspace can be changed with code.</p></div>
+</div>
+</div>
+</section>
 <section class="chapter" id="local">
 <div class="wrap grid">
 <div class="intro2">
-<div class="kicker">Keep your place</div>
+<div class="kicker">It carries on without you</div>
 <h2>Close the terminal.<br><em>Keep the work.</em></h2>
-<p>Stellar keeps sessions and reports on the machine running them. Even the process managing your workspace can change without closing your shell.</p>
+<p>Your work lives on the machine, not in the window you watch it through. Close it, switch devices, come back tomorrow. While the machine is on, it is all still there.</p>
+<p>To prove it, we replaced Stellar itself while a session was open. Try it.</p>
 </div>
 <div class="terminal">
-<div class="bar">Recorded session <span id="phase">Before handoff</span></div>
-<div class="row">Stellar process <output id="process"></output></div>
-<div class="row">Your shell <output id="shell"></output></div>
-<div class="row">Report fingerprint <output id="digest"></output></div>
-<div class="actions"><p id="explain" role="status">Hand the session to a new Stellar process. Watch which ID changes.</p>
-<button id="handoff" class="primary">Hand over the session →</button></div>
+<div class="bar">Recorded from a real session <span id="phase">Before</span></div>
+<div class="row"><span>Stellar <small>process number</small></span><output id="process"></output></div>
+<div class="row"><span>Your terminal <small>process number</small></span><output id="shell"></output></div>
+<div class="row"><span>Your saved report <small>fingerprint</small></span><output id="digest"></output></div>
+<div class="actions"><p id="explain" role="status"></p>
+<button id="handoff" class="primary"></button></div>
 </div>
+</div>
+</section>
+<section class="chapter" id="control">
+<div class="wrap grid">
+<div class="intro2">
+<div class="kicker">Nothing goes out without your say</div>
+<h2>You set the limits.<br><em>In plain text.</em></h2>
+<p>A job is a few lines you could read aloud: what to do, where it runs and what it may send out. Leave the permission out and you get a draft, nothing more.</p>
+<ol class="steps">
+<li><b>Write the job.</b> Say what you want and how far it may go.</li>
+<li><b>Stellar runs it.</b> In the background, as many at once as you allow, each with a budget of time and commands.</li>
+<li><b>You decide.</b> Read the report. Send it, change it, run it again, or withdraw the permission.</li>
+</ol>
+</div>
+<div class="sheet">
+<div class="bar"><span>reviews.ec.org</span><span>A job, abridged</span></div>
+<div class="rule"><samp>* ACTIVE Check new pull requests</samp><span>The job. Change ACTIVE to PAUSED and no new runs start.</span></div>
+<div class="rule"><samp>:RUNTIME: ecvm</samp><span>It works in a private, offline virtual machine. Your passwords never go in.</span></div>
+<div class="rule"><samp>:MAX_LIVE: 2</samp><span>At most two run at the same time.</span></div>
+<div class="rule"><samp>:ALLOW: pr.comment</samp><span>It may post one review comment. Remove this line and it only saves drafts.</span></div>
+<div class="rule"><samp>Reproduce the issue, run the tests<br>and report what you find.</samp><span>The instructions, in your own words.</span></div>
+<div class="row"><span class="hint">Each permission must also be granted in your own settings, outside the agent’s machine.</span><a href="https://github.com/undefine-org/stellar/blob/main/JOBS.md">The full guide ↗</a></div>
+</div>
+</div>
+</section>
+<section class="chapter" id="start">
+<div class="wrap closing">
+<div class="kicker">Start here</div>
+<h2>Try it in <em>one command.</em></h2>
+<p class="deck">It opens a clean workspace in your terminal and leaves your own settings alone. There is no account to create, and you need no AI subscription to look around. Today Stellar runs on x86-64 Linux with Nix.</p>
+<div class="cta"><button class="primary get">Get Stellar</button><a class="link" href="journal.html">Not on Linux? Take the tour in your browser →</a></div>
+<p class="hint">Stellar is at version 0.1.0. We publish <a href="https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md">what we have measured</a> and <a href="https://github.com/undefine-org/stellar/blob/main/CHANGELOG.md">what we have not</a>.</p>
 </div>
 </section>
 </main>
@@ -439,16 +549,17 @@ progress{accent-color:var(--mint);width:100%}
 </footer>
 <dialog id="methods" aria-labelledby="how">
 <button aria-label="Close">✕</button>
-<h3 id="how">What actually ran?</h3>
-<p>Six scripted workers ran together in six isolated ECVM guests. They checked the public release, commit history, build results and fleet logs. Each guest wrote a private marker and read it back. All six were released.</p>
-<p>The code and team screens replay those findings with simplified timing. Fleet numbers come from separate recorded trials. No AI model ran in these tests.</p>
-<p>The photo finder runs locally in your browser. It reads only the files you select.</p>
-<div class="row"><a class="link" href="scenario.json">Run evidence ↗</a><a class="link" href="https://github.com/undefine-org/stellar/tree/main/examples/release-desk">Worker code ↗</a></div>
+<h3 id="how">Did this really run?</h3>
+<p>Yes. Six workers ran at the same time in six separate virtual machines. They checked our public 0.1.0 release: its tests, its download, its guide, its change history, its build log and its measurements. Each machine wrote a private marker and read it back. All six were shut down afterwards.</p>
+<p>The workers were fixed scripts, not AI models, so anyone can repeat the run and get the same answers. This page replays what they found, with the timing shortened. The 500 starts and the 100-at-once test are separate, earlier recordings.</p>
+<p>The photo finder is a plain browser tool. It reads only the files you choose.</p>
+<div class="row"><a class="link" href="scenario.json">The recorded evidence ↗</a><a class="link" href="https://github.com/undefine-org/stellar/tree/main/examples/release-desk">The worker code ↗</a></div>
 </dialog>
-<dialog id="install" aria-labelledby="start">
+<dialog id="install" aria-labelledby="begin">
 <button aria-label="Close">✕</button>
-<h3 id="start">Start a Stellar workspace</h3>
-<p>Open a terminal session that keeps running after you disconnect. On x86-64 Linux with Nix flakes, run</p>
+<h3 id="begin">Try Stellar in one command</h3>
+<p>This opens a clean workspace in your terminal and leaves your own settings alone. Close the window whenever you like. The session keeps running until you shut it down.</p>
+<p>You need x86-64 Linux with Nix flakes enabled.</p>
 <code>nix run github:undefine-org/stellar/v0.1.0#stellar -- --clean attach</code>
 <div class="row"><button id="command" class="primary">Copy command</button><a class="link" href="https://github.com/undefine-org/stellar#try-the-linux-core">Setup guide ↗</a></div>
 </dialog>
@@ -476,24 +587,24 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 const [tests,archive,docs,changes,build,ops]=model.fleet.workers.map(w=>w.result)
 const modes=all('.modes button')
 const scenes=[
- ['Tests passed.','Links failed.','Stellar can give each agent a separate virtual machine. Three checks ran side by side on our release. One caught a problem.','Stellar 0.1.0','Check the source, archive and documentation.','Review the fix','8 links need attention'],
- ['500 launches.','Spot delays.','See where a fleet of workers slows down. Open any batch to inspect its start times.','Fleet operations','500 lightweight jobs in 25 batches.','Inspect the fleet','52 slow starts'],
- ['Ship a release.','Tell the team.','Turn commits, test results and performance logs into a release update your team can act on.','Release handoff','Stellar 0.1.0 · Engineering update','Edit the update','Draft ready for review'],
- ['Same photo.','Different name.','Before you merge two backups, find the files you already have. Compare photos and videos right on your device.','Personal backups','No uploads. No deletions.','Choose your files','Waiting for files']
+ ['Before a release goes out','Three workers checked Stellar 0.1.0 at the same time, each in a virtual machine of its own.','See what came back','Two passed · One needs you'],
+ ['A crowd of workers','500 short jobs, each started in a fresh virtual machine, 20 at a time.','Inspect all 500','500 correct · '+ops.over10+' slow to start'],
+ ['The update nobody wants to write','Three more workers read the changes, the build log and the measurements.','Edit the draft','Draft ready · You send it'],
+ ['Something for your own files','Find duplicate photos and videos. Everything stays in this tab.','Choose your files','Waiting for files']
 ]
 const notes=[
- ['VM 1 · Offline tests','Checked the syntax of 16 Python files and ran four tests for re-pairing, revocation, invalid keys and damaged records.','Disposable test data · No device required'],
- ['VM 2 · Source verification','Compared every file in the published archive with the tagged source. All contents matched.','Archive SHA-256 · '+archive.sha256],
- ['VM 3 · Link review','The desktop guide refers to eight screenshots outside the release. Open the patch below to see what changed.','Read-only review · No automated push'],
- ['Batch scheduling','Each batch of 20 guests completed its task before the next batch began. All 500 returned the expected result.','25 batches · Guests released between batches'],
- ['Startup delays','Most guests started in under half a second. The slowest 5% took around 10.6 seconds or more.','Timing includes guest preparation and startup'],
- ['Capacity check','Two groups of 50 guests stayed alive at the same time. Available host memory fell by '+(model.barrier[0].available_mib-model.barrier[2].available_mib)+' MiB.','100 simultaneous guests · No inference workload'],
- ['VM 4 · Compare revisions','The release changed '+changes.files+' files, adding '+changes.added+' lines and removing '+changes.removed+'. The biggest addition was '+changes.largest+'.','Public Git history only'],
- ['VM 5 · Read CI results','All '+build.passed+' workflow steps passed. The main test suite took '+build.seconds+' seconds.','Public release workflow · No rerun requested'],
- ['VM 6 · Check capacity','52 starts took over 10 seconds. Investigate the delay before increasing concurrency. The documentation patch is already on main.','Recorded metrics and review findings'],
- ['Local selection','Add files in several rounds to compare folders. Clear the selection to discard the list.','Read-only · Stays in this tab'],
- ['Content comparison','Three browser workers hash files in four-megabyte chunks. Resized or edited photos are different files.','Browser workers · No virtual machines or model calls'],
- ['Your decision','Review the matching names and sizes. Save the groups as a JSON file to help organize your backups.','No originals are selected for deletion']
+ ['VM 1 · Tests','Checked '+tests.parsed+' Python files for syntax errors, then ran four tests of phone pairing: pairing twice, removing a phone, bad keys and damaged records.','Throwaway test data · No phone needed'],
+ ['VM 2 · Download and source','Unpacked the published download and compared every file with the tagged source code. All '+archive.files+' are identical.','Archive SHA-256 · '+archive.sha256],
+ ['VM 3 · Links','Followed all '+docs.checked+' links in the desktop guide. '+docs.broken.length+' point to screenshots that were never published. The worker reported them and changed nothing.','Read-only · Nothing pushed'],
+ ['Batches','Each batch of 20 finished its job before the next began, and every virtual machine was released afterwards. All '+ops.total+' returned the expected answer.','25 batches · 500 virtual machines'],
+ ['Start times','Half started in under 0.4 seconds. The slowest 5% took about 10.6 seconds or more. The cause is still open, so it stays on the page.','Timing covers preparing and starting each machine'],
+ ['100 at once','Two groups of 50 virtual machines ran at the same moment on one four-CPU computer. Free memory fell by '+(model.barrier[0].available_mib-model.barrier[2].available_mib)+' MiB, about 20 MiB each, and came back.','Lightweight test jobs · No AI model involved'],
+ ['VM 4 · Changes','The release changed '+changes.files+' files: '+changes.added+' lines added, '+changes.removed+' removed. The biggest addition was '+changes.largest+'.','Public Git history only'],
+ ['VM 5 · Build log','All '+build.passed+' build steps passed. The main test suite took '+build.seconds+' seconds.','Public build record · Nothing run again'],
+ ['VM 6 · Open items',ops.over10+' starts took over 10 seconds. Look into that before running more at once. The fix for the broken links is already on main.','From the recorded measurements and findings'],
+ ['Your selection','Add files in several rounds to compare folders. Clear the selection and the list is gone.','Read-only · Stays in this tab'],
+ ['Comparing contents','Three browser workers read each file in four-megabyte pieces. A resized or edited photo counts as a different file.','Browser workers · No virtual machines, no AI model'],
+ ['Your decision','Look through the matching names and sizes. Save the groups as a file to help you tidy your backups.','Nothing is ever chosen for deletion']
 ]
 const icons=['M8 5L2 12L8 19M16 5L22 12L16 19M14 3L10 21','M3 7L12 3L21 7V17L12 21L3 17Z M3 7L12 11L21 7M12 11V21','M5 3H15L20 8V21H5Z M14 3V9H20 M9 13H16 M9 17H15','M3 4H21V10H3Z M3 14H21V20H3Z M6 7H8 M6 17H8','M12 4A9 9 0 1 1 11.9 4M12 8V13L16 15','M4 21V13H8V21M10 21V7H14V21M16 21V3H20V21','M6 6V18 M6 12Q17 12 17 6M4 4H8V7H4ZM4 17H8V21H4ZM15 3H19V7H15Z','M3 12L9 18L21 5','M12 3L22 20H2Z M12 9V13 M12 17V17.1','M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16 M15 8H16','M3 3H15V15H3Z M10 19V21H21V9H19','M5 3H19V21H5Z M8 10L11 13L16 7 M9 17H15']
 const jobs=all('.job'),detail=$('#detail'),summaries=jobs.map(j=>j.querySelector('.summary').textContent)
@@ -515,11 +626,11 @@ jobs.forEach((job,i)=>{
 })
 function display(index){
  mode=index
- const [title,accent,pitch,project,goal,cta,end]=scenes[index]
- for(const [key,text] of Object.entries({title,accent,pitch,project,goal}))$('#'+key).textContent=text
- $('#action').textContent=cta+' ↓'
+ const [project,goal,cta,end]=scenes[index]
+ $('#project').textContent=project
+ $('#goal').textContent=goal
  $('#go').textContent=cta+' →'
- $('#source').textContent=['Recorded VM run','Recorded fleet trial','Recorded VM run','Local tool'][mode]+' · Details'
+ $('#source').textContent=['Real run, replayed','Real measurements','Real run, replayed','Runs in your browser'][mode]+' · How?'
  $('#replay').hidden=mode===3
  modes.forEach((b,i)=>{
   b.setAttribute('aria-pressed',String(i===index))
@@ -528,7 +639,7 @@ function display(index){
  timers.forEach(clearTimeout)
  cancelAnimationFrame(frame)
  detail.hidden=true
- $('#progress').textContent='3 checks in progress'
+ $('#progress').textContent='Three at work'
  const animate=mode!==3&&!reduce.matches
  if(animate){
   const start=performance.now()
@@ -549,8 +660,8 @@ function display(index){
   job.querySelector('.summary').textContent='Checking…'
   const done=()=>{
    job.classList.add('complete')
-   status.textContent=mode===3?'Local':'✓ Done'
-   if(mode===0&&i===2||mode===1&&i===1){status.textContent='Review';status.classList.add('warn')}
+   status.textContent=mode===3?'On this device':'✓ Done'
+   if(mode===0&&i===2||mode===1&&i===1){status.textContent='Needs you';status.classList.add('warn')}
    job.querySelector('.summary').textContent=summaries[mode*3+i]
    if(i===2)$('#progress').textContent=end
   }
@@ -580,19 +691,19 @@ function inspect(index){
  const batch=batches[index],times=batch.ready_ms
  $('#batch').value=index+1
  const slow=times.filter(t=>t>10000).length
- $('#batchinfo').textContent=slow+' of 20 took over 10 seconds. Fastest '+Math.min(...times)+' ms. Slowest '+Math.max(...times)+' ms.'
+ $('#batchinfo').textContent=(slow?slow+' of 20 took over 10 seconds.':'All 20 started in under 10 seconds.')+' Fastest '+Math.min(...times)+' ms. Slowest '+Math.max(...times)+' ms.'
  const title=document.createElement('b')
- title.textContent='Batch '+(index+1)+' of 25'
+ title.textContent='Row '+(index+1)+' of 25'
  $('#batchinfo').prepend(title)
  all('#matrix button').forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))
 }
 batches.forEach((batch,index)=>{
  const b=document.createElement('button')
- b.setAttribute('aria-label','Batch '+(index+1))
+ b.setAttribute('aria-label','Row '+(index+1))
  b.onclick=()=>inspect(index)
  batch.ready_ms.forEach((ms,i)=>{
   const dot=document.createElement('i')
-  dot.title='Guest '+(i+1)+' · '+ms+' ms'
+  dot.title='Start '+(i+1)+' · '+ms+' ms'
   if(ms>10000)dot.className='slow'
   b.append(dot)
   $("#mini").append(dot.cloneNode())
@@ -605,10 +716,10 @@ inspect(0)
 const brief=$('#brief')
 brief.defaultValue=[
  'Stellar 0.1.0 · Release update','',
- 'We shipped a settings interface for jobs, permissions and reports. The release changed '+changes.files+' files. All '+build.passed+' build steps passed and '+archive.files+' packaged files match the source.',
- '', 'Follow-up',
- '• Include the fix for '+docs.broken.length+' broken desktop guide links in the next release. The patch is on main.',
- '• Investigate '+ops.over10+' starts over 10 seconds across '+ops.total+' guest launches. Median startup was '+ops.median+' ms. A separate run kept '+ops.concurrent+' guests active together.',
+ 'We shipped a settings screen for jobs, permissions and reports. The release changed '+changes.files+' files. All '+build.passed+' build steps passed, and all '+archive.files+' files in the download match the source.',
+ '', 'Still open',
+ '• '+docs.broken.length+' links in the desktop guide were broken. The fix is on main and should go into the next release.',
+ '• '+ops.over10+' of '+ops.total+' virtual machines took over 10 seconds to start. The typical start was '+ops.median+' ms. In a separate test, '+ops.concurrent+' ran at the same time.',
  '', 'Release: https://github.com/undefine-org/stellar/releases/tag/v0.1.0',
  'Build: https://github.com/undefine-org/stellar/actions/runs/49120457142',
  'Trials: https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md'
@@ -709,16 +820,16 @@ async function copy(button,element,text){
 }
 $('#command').onclick=()=>copy($('#command'),$('code'),$('code').textContent)
 $('#learn').onclick=$('#about').onclick=()=>$('#methods').showModal()
-$('#get').onclick=()=>$('#install').showModal()
+all('#get,.get').forEach(b=>b.onclick=()=>$('#install').showModal())
 all('dialog').forEach(d=>d.querySelector('button').onclick=()=>d.close())
 const [before,after]=model.handoff.snapshots
 function handoff(done){
- $('#phase').textContent=done?'After handoff':'Before handoff'
+ $('#phase').textContent=done?'After':'Before'
  $('#process').textContent=before.service+(done?' → '+after.service:'')
  $('#shell').textContent=(done?after:before).shell
  $('#digest').textContent=(done?after:before).report.slice(0,10)
- $('#explain').textContent=done?'Your shell stayed open. The saved report still matches, byte for byte.':'Hand the session to a new Stellar process. Watch which ID changes.'
- $('#handoff').textContent=done?'Reset replay':'Hand over the session →'
+ $('#explain').textContent=done?'Stellar was replaced. Your terminal kept running, and the report is identical, byte for byte.':'Swap Stellar for a fresh copy and watch which number changes.'
+ $('#handoff').textContent=done?'Show it again':'Replace Stellar mid-session →'
  $('#handoff').onclick=()=>handoff(!done)
  if(done&&!reduce.matches)$('#process').animate([{opacity:0},{opacity:1}],420)
 }

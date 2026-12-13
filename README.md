@@ -1,6 +1,11 @@
 # Stellar
 
-**The programmable environment in which people and agents work together.**
+**Hand off the work. Keep the decisions.**
+
+Stellar is the programmable environment in which people and agents work
+together. It runs on your own computer. An agent can work in a sealed
+virtual machine of its own, keeps working after you disconnect and comes
+back with a report you can check.
 
 Try the [release audit](https://undefine-org.github.io/stellar/#code),
 [inspect 500 guest launches](https://undefine-org.github.io/stellar/#fleet),
