@@ -10,8 +10,6 @@ The [Interface files](interface/) mirror the laptop installation. The Niri confi
 
 The window manager draws the session list inside the same Waypipe window as the tiles. Each Loom tab is a session. Select a row to see its terminals and apps. Each session remembers its focused window and layout. **New session** creates a shell. The TUI keeps its own selection.
 
-[Sidebar open at 2×](../evidence/loom-desktop/workspace-2x.png) · [Sidebar retracted at 2×](../evidence/loom-desktop/collapsed-2x.png)
-
 | Action | Shortcut |
 | --- | --- |
 | Session overview | Mod+Tab or click Work Sessions |
@@ -30,13 +28,11 @@ Mod defaults to Super. Work has `:capture-shortcuts true` in `wm.ec`. With this 
 
 The Delta bar filters the current session by application type and resource use. Click **ALL** to restore all windows. Use **WIDE** to cycle widths, the theme name to cycle Night, Dusk and Day, and **CTL** to change layouts or toggle shaders. The rail shows a clickable window list when there is room.
 
-[Shader controls in Dusk](../evidence/loom-desktop/controls-2x.png) · [Browser menu inside a tile](../evidence/loom-desktop/browser-menu-2x.png)
-
 ## Find a task
 
-[Session overview](../evidence/loom-desktop/overview-2x.png) shows the first three main window buffers per session, including the last submitted buffer of background clients. Type to filter, use arrows or Tab to move, then press Enter. Escape returns to your previous session. A dot indicates unread activity in the mux. Agent names and activity come from the daemon, including Working, Needs input, Stuck and Done.
+**Session overview** shows the first three main window buffers per session, including the last submitted buffer of background clients. Type to filter, use arrows or Tab to move, then press Enter. Escape returns to your previous session. A dot indicates unread activity in the mux. Agent names and activity come from the daemon, including Working, Needs input, Stuck and Done.
 
-[Find](../evidence/loom-desktop/search-2x.png) can focus a window in another session. Type `/` followed by part of a filename to open a tracked file in Vim. The list uses the first 5,000 printable paths returned by `git ls-files` below the session folder. The palette uses US physical key positions.
+**Find** can focus a window in another session. Type `/` followed by part of a filename to open a tracked file in Vim. The list uses the first 5,000 printable paths returned by `git ls-files` below the session folder. The palette uses US physical key positions.
 
 ## Open a project
 
@@ -100,10 +96,6 @@ loom-mux desktop vm p1 ecvm.ec galculator
 
 Paths are relative to the session folder. Use `PACKAGE=EXECUTABLE` where names differ. This stages the configuration and tracked files under its directory on the SSH host selected by `STELLAR_ECVM_HOST` via the ecvm workspace client. Review tracked files for secrets first. The launcher runs the configured command and services in a labwc guest, then opens the live display in Loom. A single requested app gets the whole guest display. Multiple apps in one invocation share one guest column. Launch separate VMs for independent tiles. Closing the viewer ends the temporary Build session. Parking the outer window keeps it alive.
 
-[Build app inside Loom](../evidence/loom-desktop/guest-2x.png)
-
 ## Validation
 
 Run `test/run-task-desktop.sh /absolute/path/to/bin/stellar` with the packaged binary and sway, swaymsg, grim, waypipe, wtype, git, vim and Python 3 on PATH. Set `LOOM_TEST_CHROMIUM=1` with Chromium on PATH to exercise isolated browser profiles and focus restoration. Set `LOOM_TEST_ECVM=1` to run the checked-in Orbit example on Build with Galculator. The test creates its own daemon and headless output and uses the user systemd manager. It checks the sidebar, session switching, app ownership and config reload over Waypipe at 1×, 1.5× and 2×. It also exercises simultaneous TUI and GUI clients, stale input rejection, keyboard input, process continuity after reconnect, desktop shutdown and the GUI-only case.
-
-[Two task windows with a Build guest and Vim](../evidence/loom-desktop/sessions.png)
