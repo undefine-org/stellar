@@ -1,5 +1,9 @@
 # Unreleased
 
+- [Project outcomes](OUTCOMES.md) add scoped ECVM checks, decisions, draft verification, revision-aware export and paused Org workflows.
+- Today brings project progress and optional owner decisions to the mobile app.
+- Failed command status now survives terminal handoff.
+
 - Open the private canvas with `stellar canvas`. [Prism](PRISM.md) finds
   work, runs parallel Git checks, compares snapshots and previews live changes.
 - Track named commands with `stellar prism check NAME -- PROGRAM ARGS`.

@@ -133,3 +133,7 @@ and reload. It refuses unexpected contents and conflicting saves. Move
 the file aside and reload init to return control to init. Keep handwritten
 functions in init. A custom sort function locks that control and disables
 preference saving. **Save layout** writes `prism/canvas.json` separately.
+
+## Project workflows
+
+Use [stellar.project/register!](OUTCOMES.md) from a trusted init. A committed PROJECT.org provides project notes. It cannot grant permissions.

@@ -29,7 +29,7 @@ The separate ecwm compositor still uses `5400a6e8d`, selected through
 `nix/enchant-source.nix` and three compositor patches. Recheck PTY adoption
 and live handoff on every runtime upgrade.
 
-The public namespaces are `stellar.workspace` and `stellar.jobs`.
+The public namespaces are `stellar.workspace`, `stellar.jobs` and `stellar.project`.
 Implementation namespaces are under `stellar.core`. The daemon entry point
 is `loom-mux/loom_mux.ec`. The package assembles its module tree from these
 sources. Selected legacy init functions are forwarded by `compat/loom`.

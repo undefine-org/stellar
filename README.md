@@ -33,6 +33,18 @@ try it live. Use [Prism and the private canvas](PRISM.md) to follow your
 own tests, inspect agent reports and keep a layout. Clean mode skips
 personal settings and disables saving. This feature follows v0.1.0.
 
+## Hand a project outcome to Prism
+
+From Canvas, choose **Plan an outcome**. Inspect the exact files, commands
+and builder, then start independent checks. A registered workflow can pause
+for a decision, draft a change and retest it in a fresh guest. Open **Today**
+on your phone to follow opted-in projects. Publication stays disabled.
+
+Read the [setup and operating guide](OUTCOMES.md), the
+[Stellar handoff investigation](research/2612-outcomes-field-journal.md)
+or the [design study](research/2612-project-orchestration.md).
+This preview requires a trusted ECVM builder. The local canvas works without one.
+
 ## Try it without a checkout
 
 On x86-64 Linux with Nix flakes enabled, open a clean workspace.
