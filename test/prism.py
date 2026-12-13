@@ -85,6 +85,16 @@ def exercise(binary):
             invalid = call('prism','show')
             assert invalid['warning'] and invalid['live'] == base['live']
             call('prism','save',invalid['ticket'],ok=False)
+        with workspace(binary, home, clean=True) as (call, _):
+            call('eval','(stellar.core/set-triage-order! {:projects (fn [xs] (count xs))})')
+            custom = call('prism','ask','rail 33')
+            preview = call('prism','apply',custom['ticket'])
+            assert preview['live']['projects']=='custom' and preview['live']['rail']==33
+            assert not preview['path'] and ':custom' not in preview['code']
+            call('prism','ask','projects by name',ok=False)
+            call('prism','save',preview['ticket'],ok=False)
+            call('eval','(stellar.core/set-triage-order! {})')
+            call('prism','save',call('prism','show')['ticket'],ok=False)
         print('PASS Prism previews, two clocks, restore, REPL, opt-in save and edit conflicts')
 
 

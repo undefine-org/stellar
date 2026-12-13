@@ -54,7 +54,17 @@
                                        (and (string? v) (< (count v) 15)) (keyword v)
                                        :else nil)]) m))))
 
-(defn form [prefs] (str "(stellar.core/tune! " (pr-str prefs) ")"))
+(defn literals [prefs]
+  (into {} (remove (fn [[k v]] (and (contains? #{:projects :sessions} k) (= :custom v))) prefs)))
+
+(defn live-values [old prefs]
+  (doseq [k [:projects :sessions]]
+    (when (not= (= :custom (get old k)) (= :custom (get prefs k)))
+      (throw "This order is a function. Change it in your init file.")))
+  (validate (literals prefs))
+  prefs)
+
+(defn form [prefs] (str "(stellar.core/tune! " (pr-str (literals prefs)) ")"))
 (defn stamp [] (ec.lang.time/unix-now :millisecond))
 (defn revision [] (image/latest-tx (:image @journal)))
 (defn live [] (get-in (image/current-world (:image @journal)) [:desk :live]))
@@ -103,6 +113,7 @@
 
 (defn save! []
   (let [{:keys [path expected warning]} @journal
+        _ (when (not= (live) (literals (live))) (throw "Custom sort functions stay in your init. Live changes only."))
         prefs (validate (live))
         text (render prefs)]
     (when-not path (throw "This profile is temporary. Save is disabled."))
@@ -136,7 +147,7 @@ mv -T -- \"$tmp\" \"$file\""
     (record! :external current)))
 
 (defn apply! [kind prefs install]
-  (validate prefs)
+  (live-values (live) prefs)
   (let [old (live)]
     (install prefs)
     (if (= kind :undo) (swap! journal update :undo pop)
@@ -186,7 +197,7 @@ mv -T -- \"$tmp\" \"$file\""
                           "set" (from-json (ec.data.codec.json/decode value))
                           "ask" (do (when (and instant (re-matches #"[^ ]+/[0-9]+" instant) (not= instant (ticket))) (throw "Workspace changed.")) (suggest (if (= instant (ticket)) value (str/join " " (rest args)))))
                           (throw help-text))
-                  next (validate (merge current patch))
+                  next (live-values current (merge current patch))
                   branch (image/branch-from (:image j) (revision))
                   trial (:image (image/transact-memory branch [[:add :desk :live next]]))
                   candidate (get-in (image/current-world trial) [:desk :live])]

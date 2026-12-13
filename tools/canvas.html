@@ -331,8 +331,16 @@ function paint(board){
  $('#jump').textContent=a.tab?'Inspect session':'Inspect report'
  $('#revision').textContent='Revision '+board.tx
  $('#undo').disabled=!board.undo||!!pending
- $('#save').disabled=!!pending||!board.path||!!board.warning||changes(live,board.saved||{})==='Already live'
- $('#live').textContent=board.warning||(!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Keep on startup writes a separate Prism file.')
+ const custom=live.projects==='custom'||live.sessions==='custom'
+ for(const [id,k] of [['projects','projects'],['order','sessions']]){
+  const select=$('#'+id)
+  if(!select.querySelector('[value=custom]')){
+   const option=new Option('From init','custom');option.disabled=true;option.hidden=true;select.add(option)
+  }
+  select.disabled=live[k]==='custom'
+ }
+ $('#save').disabled=custom||!!pending||!board.path||!!board.warning||changes(live,board.saved||{})==='Already live'
+ $('#live').textContent=board.warning||(custom?'Your init defines the sort order. Live changes only.':!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Keep on startup writes a separate Prism file.')
  $('#form').textContent=board.code
  if(!editing||previous?.ticket!==board.ticket){
   $('#theme').value=live.theme;$('#rail').value=live.rail
@@ -435,7 +443,7 @@ all('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prom
 all('.grid select,.grid input').forEach(input=>input.oninput=()=>editing=true)
 bind('preview',async()=>{
  const rail=$('#rail').value.trim()||'auto'
- await mutate('set',[JSON.stringify({theme:$('#theme').value,rail:rail==='auto'?rail:Number(rail),projects:$('#projects').value,sessions:$('#order').value}),state.ticket])
+ await mutate('set',[JSON.stringify({theme:$('#theme').value,rail:rail==='auto'?rail:Number(rail),projects:$('#projects').disabled?undefined:$('#projects').value,sessions:$('#order').disabled?undefined:$('#order').value}),state.ticket])
 })
 for(const [op,notice] of Object.entries({apply:'Live now. Undo is available.',undo:'Restored the previous settings.',discard:'Preview discarded.'})){
  bind(op,()=>mutate(op,[state.ticket],notice))
@@ -458,7 +466,7 @@ async function timeTravel(entry){
  let seq=0
  openDialog('Time travel',el('p','Compare a past workspace with this one. Preview it before applying.'),el('h3','Known through revision'),tx,el('h3','Effective at Unix milliseconds'),at,out)
  const preview=button('Preview these settings',async()=>{
-  await mutate('set',[JSON.stringify(selected),ticket],'Review the differences before applying.')
+  await mutate('set',[JSON.stringify(selected,(_,v)=>v==='custom'?undefined:v),ticket],'Review the differences before applying.')
   panel.close()
   $('#candidate').scrollIntoView({block:'nearest'})
  })

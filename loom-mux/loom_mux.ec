@@ -6047,8 +6047,8 @@ exit 0")
      :sessions (if (fn? (:sessions orders)) :custom (:sessions orders))}))
 
 (defn install-display! [prefs]
-  (prism/validate prefs)
-  (set-triage-order! (select-keys prefs [:projects :sessions]))
+  (prism/live-values (prism-current) prefs)
+  (set-triage-order! (merge @*triage-order* (select-keys (prism/literals prefs) [:projects :sessions])))
   (swap! *state* (fn [st] (-> st (assoc :theme (:theme prefs))
                               (assoc-in [:work :rail-width] (when (int? (:rail prefs)) (:rail prefs))))))
   (when-let [staged (work-staged-entry @*state*)]
@@ -6066,7 +6066,7 @@ exit 0")
   "Apply a map of :theme, :rail, :projects or :sessions to this daemon. Use stellar prism save to persist."
   [patch]
   (let [current (prism-current)
-        next (prism/validate (merge current (prism/validate patch)))]
+        next (prism/live-values current (merge current (prism/validate patch)))]
     (if @prism/journal
       (do (prism/observe! current)
           (prism/apply! :repl next install-display!)
