@@ -9101,6 +9101,38 @@ mv -f \"$file.tmp\" \"$file\""
       (http-respond! fd (:status auth) "application/json" (ec.data.codec.json/encode {:ok false :error (:error auth)}))
       (handle-http-route! fd raw-req))))
 
+(defn owner-outcomes []
+  ;; Only the owner's phone gets explicitly enabled, redacted summaries.
+  (try
+    (let [root (env-or "XDG_STATE_HOME" (str (env-or "HOME" "") "/.local/state"))
+          path (str root "/stellar/outcomes/mobile.json")]
+      (if (and (seq @prism/projects) (ec.io.fs/file? path))
+        (vec (keep (fn [row]
+                     (let [project (get @prism/projects (keyword (get row "project")))]
+                       (when (and (true? (:mobile project)) (= (:root project) (get row "root")))
+                         (if (true? (:mobile-decisions project))
+                           (dissoc row "root")
+                           (dissoc row "root" "choices")))))
+                   (ec.data.codec.json/decode (ec.io.fs/read path))))
+        []))
+    (catch _ [])))
+
+(defn queue-phone-answer [auth raw msg]
+  (let [id (get msg "id")
+        version (get msg "version")
+        choice (get msg "choice")
+        row (first (filter #(= id (get % "id")) (owner-outcomes)))]
+    (if (and (= "owner" (:caller auth)) (= "1" (http-header raw "x-stellar-decision"))
+             (= "decision" (get row "state")) (= version (get row "version"))
+             (some #(= choice %) (get row "choices"))
+             (re-matches #"[a-f0-9]{16}" id) (int? version))
+      ;; Do not wait on the foreground daemon for an RPC back into this loop.
+      (let [[_ rc] (ec.sys/cmd "/bin/sh"
+                     ["-c" "nohup \"$1\" outcome answer \"$2\" \"$3\" \"$4\" </dev/null >/dev/null 2>&1 &"
+                      "stellar" (ec.sys/env "LOOM_MUX_BIN") id (str version) choice])]
+        {:ok (= rc 0) :queued (= rc 0)})
+      {:ok false :error "Decision unavailable. Refresh the project."})))
+
 (defn handle-http-route! [fd raw-req]
   (let [nl (index-of raw-req "\r\n")
         req-line (if (and (some? nl) (>= nl 0)) (subs raw-req 0 nl) raw-req)
@@ -9281,7 +9313,8 @@ mv -f \"$file.tmp\" \"$file\""
         (if (not (:ok auth))
           (http-respond! fd (:status auth) "application/json" (ec.data.codec.json/encode {:ok false :error (:error auth)}))
           (let [local-only? (= (url-param query "local") "1")
-                base (build-mobile-state-json (not local-only?) true)
+                base (cond-> (build-mobile-state-json (not local-only?) true)
+                       (= "owner" (:caller auth)) (assoc :outcomes (owner-outcomes)))
                 g (:grant auth)
                 scoped (if (and (map? g) (> (count (str (or (:scope g) ""))) 0))
                          (let [sc (:scope g)]
@@ -9422,6 +9455,7 @@ mv -f \"$file.tmp\" \"$file\""
           (let [g (:grant auth)
                 res
                 (cond
+                  (= op "outcome-answer") (queue-phone-answer auth raw-req msg)
                   (or (= op "freeze-pane") (= op "thaw-pane"))
                   (let [hit (find-pane-by-ref @*state* (get msg "target"))
                         pane (when hit (:pane hit))

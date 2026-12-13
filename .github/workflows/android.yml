@@ -1,0 +1,19 @@
+name: Stellar Android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  webview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the Android shell with a disposable test key
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir "$RUNNER_TEMP/home"
+          HOME="$RUNNER_TEMP/home" JAVA_HOME="$JAVA_HOME_17_X64" bash android/build-apk.sh "$RUNNER_TEMP/Stellar.apk"

@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
-        android:label="Loomux"
+        android:label="Stellar"
         android:icon="@drawable/ic_launcher"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"
@@ -64,7 +64,7 @@
             android:name=".LoomuxVoiceTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_loomux"
-            android:label="Loomux Voice"
+            android:label="Stellar Voice"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -74,7 +74,7 @@
         <receiver
             android:name=".LoomuxWidgetProvider"
             android:exported="true"
-            android:label="Loomux Glance">
+            android:label="Stellar Glance">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

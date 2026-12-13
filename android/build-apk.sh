@@ -29,6 +29,10 @@ print(f"[bump] AndroidManifest.xml versionCode -> {vc}")
 PY
 fi
 
+if [[ -n ${ANDROID_HOME:-} && -n ${JAVA_HOME:-} ]]; then
+  BT_DIR="$ANDROID_HOME/build-tools/35.0.0"
+  PLAT_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+else
 JDK_DIR="$(ls -d /nix/store/*-openjdk-17* 2>/dev/null | grep -v '\.drv$' | head -n 1)"
 BT_DIR=""
 for version in 35.0.0 34.0.0; do
@@ -38,30 +42,31 @@ for version in 35.0.0 34.0.0; do
 done
 PLAT_JAR="$(ls -d /nix/store/*-android-sdk-platforms-35 2>/dev/null | grep -v '\.drv$' | head -n 1)/libexec/android-sdk/platforms/android-35/android.jar"
 
+  export JAVA_HOME="$JDK_DIR/lib/openjdk"
+fi
+
 ENCHANT_REPO="${ENCHANT_REPO:-$HOME/code/enchant}"  # a checkout of github.com/enchant-lang/enchant
 SO_ARM64="$ENCHANT_REPO/enchant-native/target/aarch64-linux-android/release/libenchant_android.so"
 SO_X86="$ENCHANT_REPO/enchant-native/target/x86_64-linux-android/release/libenchant_android.so"
 EC_BIN="${LOOM_TUI_EC:-$HOME/.local/bin/enchant-native}"
 
-if [[ -z "${JDK_DIR:-}" || ! -x "$BT_DIR/aapt2" || ! -f "$PLAT_JAR" ]]; then
+if [[ ! -x "$JAVA_HOME/bin/javac" || ! -x "$BT_DIR/aapt2" || ! -f "$PLAT_JAR" ]]; then
   echo "ERROR: Android SDK / JDK 17 not found in /nix/store" >&2
   exit 1
 fi
 
-export JAVA_HOME="$JDK_DIR/lib/openjdk"
 export PATH="$JAVA_HOME/bin:$BT_DIR:$PATH"
 
 # 0. Compile on-device Enchant ECIMG003 image (with --keep-repl)
-mkdir -p "$DIR/assets"
-if [[ -z "$RUNTIME_APK" && -x "$EC_BIN" && -f "$ENCHANT_REPO/priv/boot/core.bl" ]]; then
-  "$EC_BIN" image "$DIR/loomux_android.ec" \
-    --core="$ENCHANT_REPO/priv/boot/core.bl" \
-    -o "$DIR/assets/loomux.ecimg" \
-    --keep-repl
-fi
-
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+cp -r "$DIR/assets" "$WORK/assets"
+if [[ -z "$RUNTIME_APK" && -x "$EC_BIN" && -f "$ENCHANT_REPO/priv/boot/core.bl" ]]; then
+  "$EC_BIN" image build "$DIR/loomux_android.ec" \
+    --core="${STELLAR_ANDROID_CORE:-$ENCHANT_REPO/priv/boot/core.bl}" \
+    -o "$WORK/assets/loomux.ecimg" \
+    --keep-repl
+fi
 
 mkdir -p "$WORK/gen" "$WORK/obj" "$WORK/dex" "$WORK/res_flat"
 
@@ -73,7 +78,7 @@ aapt2 link \
   -o "$WORK/unsigned.apk" \
   -I "$PLAT_JAR" \
   --manifest "$DIR/AndroidManifest.xml" \
-  -A "$DIR/assets" \
+  -A "$WORK/assets" \
   --java "$WORK/gen" \
   "$WORK/res_flat/res.zip"
 
@@ -164,4 +169,7 @@ print(f"[OK] Wrote {out_p}: v{vn} (code {vc}, {len(data)} bytes)")
 PY
 
 ls -lh "$OUT_APK"
-echo "[OK] Built & verified Enchant-native Android APK: $OUT_APK"
+echo "[OK] Android signature verified: $OUT_APK"
+if [[ -z "$RUNTIME_APK" && ! -f "$SO_ARM64" ]]; then
+  echo "WebView build only. Optional ARM64 Enchant runtime absent."
+fi

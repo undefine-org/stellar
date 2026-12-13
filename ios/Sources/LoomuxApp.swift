@@ -8,6 +8,7 @@ private let kServerUrlKey = "loomux_server_url"
 struct LoomuxApp: App {
     @State private var serverUrl: String = UserDefaults.standard.string(forKey: kServerUrlKey) ?? ""
     @State private var showSetup: Bool = (UserDefaults.standard.string(forKey: kServerUrlKey) ?? "").isEmpty
+    @State private var proposed = ""
     @State private var isOffline: Bool = false
     @State private var reloadToken: Int = 0
 
@@ -20,7 +21,7 @@ struct LoomuxApp: App {
             ZStack {
                 Color(red: 0.063, green: 0.063, blue: 0.055).ignoresSafeArea()
                 if showSetup || serverUrl.isEmpty {
-                    SetupView(serverUrl: $serverUrl, showSetup: $showSetup)
+                    SetupView(serverUrl: $serverUrl, showSetup: $showSetup, proposed: $proposed)
                 } else {
                     LoomuxWebView(
                         serverUrl: serverUrl,
@@ -58,12 +59,9 @@ struct LoomuxApp: App {
                       !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     return
                 }
-                let normalized = normalizeUrl(raw)
-                UserDefaults.standard.set(normalized, forKey: kServerUrlKey)
-                serverUrl = normalized
+                proposed = normalizeUrl(raw)
                 isOffline = false
-                showSetup = false
-                reloadToken += 1
+                showSetup = true
             }
         }
     }
@@ -87,10 +85,10 @@ struct OfflineOverlayView: View {
         ZStack {
             Color(red: 0.078, green: 0.078, blue: 0.075).opacity(0.94).ignoresSafeArea()
             VStack(spacing: 14) {
-                Text("Workstation Unreachable")
+                Text("Connection interrupted")
                     .font(.system(.title3, design: .monospaced).bold())
                     .foregroundColor(.white)
-                Text("Make sure Tailscale is enabled and loom-mux is running at \(serverUrl).")
+                Text("Make sure Tailscale is enabled and Stellar is running at \(serverUrl).")
                     .font(.subheadline)
                     .foregroundColor(.gray)
                     .multilineTextAlignment(.center)
@@ -122,51 +120,56 @@ struct OfflineOverlayView: View {
 struct SetupView: View {
     @Binding var serverUrl: String
     @Binding var showSetup: Bool
-    @State private var input: String = ""
+    @Binding var proposed: String
+    @State private var input = ""
+    private var endpoint: String? {
+        let value = normalizeUrl(input)
+        guard let url = URLComponents(string: value),
+              let host = url.host, !host.isEmpty, url.path.isEmpty,
+              url.user == nil, url.password == nil, url.fragment == nil,
+              url.query == nil, (1...65535).contains(url.port ?? 80)
+              else { return nil }
+        return value
+    }
+
+    private func connect() {
+        guard let url = endpoint else { return }
+        UserDefaults.standard.set(url, forKey: kServerUrlKey)
+        serverUrl = url
+        proposed = ""
+        showSetup = false
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("LOOMUX · iOS")
-                .font(.system(.caption, design: .monospaced).bold())
-                .foregroundColor(Color(red: 0.92, green: 0.37, blue: 0.16))
-            Text("Connect to Loomux")
-                .font(.system(.title, design: .monospaced).bold())
-                .foregroundColor(.white)
-            Text("Enter your workstation Tailnet URL (or press Alt+m in Loomux and scan the QR code to one-tap pair).")
-                .font(.subheadline)
-                .foregroundColor(.gray)
-
-            TextField("http://100.x.y.z:7744", text: $input)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .keyboardType(.URL)
-                .padding(12)
-                .background(Color(white: 0.14))
-                .cornerRadius(8)
-                .foregroundColor(.white)
-                .font(.system(.body, design: .monospaced))
-
-            Button(action: {
-                let u = normalizeUrl(input)
-                guard !u.isEmpty else { return }
-                UserDefaults.standard.set(u, forKey: kServerUrlKey)
-                serverUrl = u
-                showSetup = false
-            }) {
-                Text("Connect")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(14)
-                    .background(Color(red: 0.92, green: 0.37, blue: 0.16))
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-            }
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Label("STELLAR", systemImage: "sparkles")
+                    .font(.headline.monospaced()).foregroundColor(.orange)
+                Text("Bring your work with you").font(.largeTitle.bold())
+                Text("Open Today for decisions and checks. Jump back into a live session from your phone.")
+                    .foregroundColor(.secondary)
+                Label("Press Alt+m on your workstation and scan the QR code, or enter its private address.", systemImage: "qrcode")
+                    .font(.callout)
+                TextField("http://work:7744", text: $input)
+                    .accessibilityLabel("Workstation address")
+                    .textInputAutocapitalization(.never).autocorrectionDisabled(true)
+                    .keyboardType(.URL).submitLabel(.go).onSubmit(connect)
+                    .padding().background(Color(white: 0.14)).cornerRadius(14)
+                if endpoint == nil && !input.isEmpty {
+                    Text("Use a host and optional port.").font(.caption).foregroundColor(.orange)
+                }
+                Button(action: connect) {
+                    Text("Connect to workstation").frame(maxWidth: .infinity).padding(8)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .tint(.orange).foregroundColor(.black).disabled(endpoint == nil)
+                if !serverUrl.isEmpty {
+                    Button("Keep current workstation") { proposed = ""; showSetup = false }
+                }
+            }.padding(24)
         }
-        .padding(24)
-        .onAppear {
-            input = serverUrl.isEmpty ? "http://" : serverUrl
-        }
+        .onAppear { input = proposed.isEmpty ? serverUrl : proposed }
+        .onChange(of: proposed) { value in input = value }
     }
 }
 
@@ -216,7 +219,7 @@ struct LoomuxWebView: UIViewRepresentable {
 
         context.coordinator.lastReloadToken = reloadToken
         if let url = URL(string: serverUrl) {
-            webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10))
+            webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10))
         }
         return webView
     }

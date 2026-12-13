@@ -51,7 +51,7 @@ def mobile_snapshot(c):
         for r in rows(c):
             if r.get('mobile'):
                 card={k:r[k] for k in ('id','project','root','version','goal','state','time','head','workflow','answer')}
-                card.update(question=r['question'] if r['state']=='decision' else None,
+                card.update(choices=r['choices'] if r['state']=='decision' else [],question=r['question'] if r['state']=='decision' else None,
                             tasks=[dict(name=k,state=t['state'],exit=(t.get('receipt') or {}).get('exit'))
                                    for k,t in r['tasks'].items()])
                 cards.append(card)
@@ -138,6 +138,7 @@ def plan(directory,goal,workflow=None,include=(),parent=None):
     require(all(f in files for f in w['edit']),'An editable file is missing from the snapshot.')
     choices = w.get('choices',{})
     require(not choices or (w.get('question') and len(choices)>=2),'Name the decision and options.')
+    require(all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,79}',k) for k in choices),'Use short choice labels.')
     model = bool(w.get('model'))
     require(model or choices or w.get('edits'),'Grant a scoped model or configure exact edits.')
     row = dict(id=secrets.token_hex(8),project=project,root=str(root),workflow=workflow,

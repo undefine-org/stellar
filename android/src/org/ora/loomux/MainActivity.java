@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView webView;
-    private LinearLayout setupView;
+    private android.widget.ScrollView setupView;
     private LinearLayout offlineOverlay;
     private TextView probeStatus;
     private Button quickConnectBtn;
@@ -143,7 +143,10 @@ public class MainActivity extends Activity {
             if (data != null && "loomux".equals(data.getScheme()) && "pair".equals(data.getHost())) {
                 String u = data.getQueryParameter("url");
                 if (u != null && !u.trim().isEmpty()) {
-                    saveUrl(normalizeUrl(u));
+                    showSetup();
+                    urlInput.setText(normalizeUrl(u));
+                    urlInput.setSelection(urlInput.getText().length());
+                    return;
                 }
             }
             String open = intent.getStringExtra(EXTRA_OPEN);
@@ -229,44 +232,47 @@ public class MainActivity extends Activity {
     }
 
     private void buildSetupView() {
-        setupView = new LinearLayout(this);
-        setupView.setOrientation(LinearLayout.VERTICAL);
-        setupView.setGravity(Gravity.CENTER_VERTICAL);
-        setupView.setBackgroundColor(Color.parseColor("#141413"));
+        setupView = new android.widget.ScrollView(this);
+        setupView.setFillViewport(true);
+        LinearLayout form = new LinearLayout(this);
+        setupView.addView(form);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setGravity(Gravity.CENTER_VERTICAL);
+        form.setBackgroundColor(Color.parseColor("#141413"));
         int pad = dp(24);
-        setupView.setPadding(pad, pad, pad, pad);
+        form.setPadding(pad, pad, pad, pad);
 
         TextView badge = new TextView(this);
-        badge.setText("LOOMUX · MOBILE HARNESS");
-        badge.setTextColor(Color.parseColor("#FF5500"));
+        badge.setText("✦  STELLAR");
+        badge.setTextColor(Color.parseColor("#FFCA92"));
         badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        setupView.addView(badge);
+        form.addView(badge);
 
         TextView title = new TextView(this);
-        title.setText("Pair your Workstation");
+        title.setText("Bring your work with you");
         title.setTextColor(Color.parseColor("#F0EEE9"));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(8), 0, dp(6));
-        setupView.addView(title);
+        form.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Connect over Tailscale to steer Claude, Codex, Gemini & Agy sessions with live push alerts.");
+        sub.setText("Open Today for decisions and checks. Jump back into a live session from your phone.");
         sub.setTextColor(Color.parseColor("#9A9890"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setPadding(0, 0, 0, dp(22));
-        setupView.addView(sub);
+        form.addView(sub);
 
         probeStatus = new TextView(this);
-        probeStatus.setText("Scanning Tailnet for Loomux daemon...");
+        probeStatus.setText("Looking for Stellar on your private network…");
         probeStatus.setTextColor(Color.parseColor("#A5A29A"));
         probeStatus.setTypeface(Typeface.MONOSPACE);
         probeStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         probeStatus.setPadding(0, 0, 0, dp(10));
-        setupView.addView(probeStatus);
+        form.addView(probeStatus);
 
-        quickConnectBtn = makeButton("Connect to Workstation", "#FF5500", "#111110");
+        quickConnectBtn = makeButton("Connect to Workstation", "#FFCA92", "#111110");
         quickConnectBtn.setVisibility(View.GONE);
         quickConnectBtn.setOnClickListener(v -> {
             if (discoveredUrl != null) {
@@ -277,7 +283,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         qLp.bottomMargin = dp(18);
-        setupView.addView(quickConnectBtn, qLp);
+        form.addView(quickConnectBtn, qLp);
 
         TextView lbl = new TextView(this);
         lbl.setText("WORKSTATION URL");
@@ -285,7 +291,7 @@ public class MainActivity extends Activity {
         lbl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         lbl.setPadding(0, 0, 0, dp(6));
-        setupView.addView(lbl);
+        form.addView(lbl);
 
         urlInput = new EditText(this);
         urlInput.setHint("http://work:7744");
@@ -293,6 +299,8 @@ public class MainActivity extends Activity {
         urlInput.setTextColor(Color.parseColor("#F0EEE9"));
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlInput.setSingleLine(true);
+        urlInput.setContentDescription("Workstation address");
+        urlInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         urlInput.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(Color.parseColor("#1E1E1C"));
@@ -302,25 +310,43 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         iLp.bottomMargin = dp(12);
-        setupView.addView(urlInput, iLp);
+        form.addView(urlInput, iLp);
 
-        Button manualBtn = makeButton("Pair & Connect", "#2A2A27", "#F0EEE9");
+        Button manualBtn = makeButton("Connect to workstation", "#FFCA92", "#24180E");
         manualBtn.setOnClickListener(v -> {
             String raw = urlInput.getText().toString().trim();
-            if (raw.isEmpty()) raw = "http://work:7744";
+            if (raw.isEmpty()) {
+                urlInput.setError("Enter your workstation address");
+                return;
+            }
             String u = normalizeUrl(raw);
+            try {
+                java.net.URI endpoint = new java.net.URI(u);
+                if (endpoint.getHost() == null || endpoint.getUserInfo() != null ||
+                    !endpoint.getPath().isEmpty() || endpoint.getQuery() != null ||
+                    endpoint.getFragment() != null || endpoint.getPort() > 65535 ||
+                    endpoint.getPort() == 0) throw new IllegalArgumentException();
+            } catch (Exception invalid) {
+                urlInput.setError("Use a host and optional port, e.g. http://work:7744");
+                return;
+            }
             saveUrl(u);
             connectTo(u);
         });
-        setupView.addView(manualBtn, new LinearLayout.LayoutParams(
+        urlInput.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_GO) return false;
+            manualBtn.performClick();
+            return true;
+        });
+        form.addView(manualBtn, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
         TextView tip = new TextView(this);
-        tip.setText("Tip: Press Alt+m inside loom-mux on your computer to show a pairing QR code.");
+        tip.setText("Press Alt+m in Stellar on your computer. Scan its QR code, check the address, then connect.");
         tip.setTextColor(Color.parseColor("#77756E"));
         tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tip.setPadding(0, dp(18), 0, 0);
-        setupView.addView(tip);
+        form.addView(tip);
 
         setupView.setVisibility(View.GONE);
         root.addView(setupView, new FrameLayout.LayoutParams(
@@ -336,20 +362,20 @@ public class MainActivity extends Activity {
         offlineOverlay.setPadding(pad, pad, pad, pad);
 
         TextView t = new TextView(this);
-        t.setText("Workstation Unreachable");
+        t.setText("Reconnecting to Stellar");
         t.setTextColor(Color.parseColor("#F0EEE9"));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         offlineOverlay.addView(t);
 
         TextView sub = new TextView(this);
-        sub.setText("Make sure Tailscale is enabled and loom-mux is running.");
+        sub.setText("Your sessions can keep running. Check Tailscale and your workstation connection.");
         sub.setTextColor(Color.parseColor("#9A9890"));
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(8), 0, dp(20));
         offlineOverlay.addView(sub);
 
-        Button retry = makeButton("Retry Connection", "#FF5500", "#111110");
+        Button retry = makeButton("Retry Connection", "#FFCA92", "#111110");
         retry.setOnClickListener(v -> {
             offlineOverlay.setVisibility(View.GONE);
             connectTo(getSavedUrl());
@@ -385,7 +411,7 @@ public class MainActivity extends Activity {
     }
 
     private void probeTailnet() {
-        probeStatus.setText("Scanning Tailnet for Loomux daemon...");
+        probeStatus.setText("Looking for Stellar on your private network…");
         quickConnectBtn.setVisibility(View.GONE);
         new Thread(() -> {
             String[] candidates = new String[] {
@@ -395,7 +421,7 @@ public class MainActivity extends Activity {
                 if (isReachable(c + "/api/status")) {
                     discoveredUrl = c;
                     runOnUiThread(() -> {
-                        probeStatus.setText("● Found live Loomux daemon at " + c);
+                        probeStatus.setText("● Found Stellar at " + c);
                         probeStatus.setTextColor(Color.parseColor("#3ED07B"));
                         quickConnectBtn.setText("Connect to " + c.replace("http://", ""));
                         quickConnectBtn.setVisibility(View.VISIBLE);
@@ -404,7 +430,7 @@ public class MainActivity extends Activity {
                 }
             }
             runOnUiThread(() -> {
-                probeStatus.setText("No auto-discovered daemon yet — enter URL or scan QR from TUI (Alt+m)");
+                probeStatus.setText("Enter your private workstation address below.");
                 probeStatus.setTextColor(Color.parseColor("#9A9890"));
             });
         }).start();
@@ -511,7 +537,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> promptUpdateDialog(remoteName, apkUrl));
                 } else if (verbose) {
                     runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                            "Loomux v" + getLocalVersionName() + " is up to date", Toast.LENGTH_SHORT).show());
+                            "Stellar v" + getLocalVersionName() + " is up to date", Toast.LENGTH_SHORT).show());
                 }
             } catch (Exception ignored) {
             } finally {
@@ -737,7 +763,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Loomux (" + this.voiceTarget + ")...");
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Stellar (" + this.voiceTarget + ")...");
             startActivityForResult(i, REQ_VOICE);
         } catch (Exception e) {
             Toast.makeText(this, "Voice recognizer unavailable on this device", Toast.LENGTH_SHORT).show();

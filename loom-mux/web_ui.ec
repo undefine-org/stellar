@@ -343,7 +343,7 @@
     "box-shadow:0 6px 20px rgba(0,0,0,0.42);transition:transform 0.14s;}"
     ".fab:active{transform:scale(0.92);}"
     ;; Frosted Native Tab Bar with Live Badges
-    ".tabbar{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);"
+    ".tabbar{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);"
     "background:var(--frosted);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);"
     "border-top:1px solid var(--line);padding:6px 12px calc(8px + env(safe-area-inset-bottom));z-index:20;}"
     ".tab-btn{border:none;background:transparent;color:var(--ink-3);padding:4px 0;font-size:10.5px;font-weight:700;"
@@ -539,6 +539,27 @@
     .hero-card .row-meta,.glass-card .row-meta{font:13px system-ui;color:var(--ink-2)}
     .hero-card .row-title,.glass-card .row-title{font-size:16px}
     .hero-card .btn{min-height:44px}
+
+    .brief{padding:16px 3px 30px;color:var(--ink);overflow-wrap:anywhere}
+    .brief h2{font-size:25px;line-height:1.15;letter-spacing:-.7px;margin:9px 0}
+    .brief p{margin:9px 0 17px;line-height:1.5;color:var(--ink-2);font-size:14px}
+    .brief small{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+    .brief button{min-height:46px;background:var(--raised);border:1px solid var(--line);border-radius:15px;color:var(--ink);padding:12px;font:inherit;text-align:left}
+    .brief button:active{background:var(--accent-soft)}
+    .brief .filters{display:flex;gap:6px;margin:16px 0}
+    .brief .filters button{font-size:13px;border-radius:22px;flex:1;padding:10px 4px;text-align:center}
+    .brief button[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+    .brief .outcome{display:block;width:100%;padding:17px;margin-bottom:12px;background:var(--surface)}
+    .brief .outcome strong{display:block;font-size:18px;line-height:1.28;margin:10px 0 16px;letter-spacing:-.3px}
+    .brief .caption{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:13px}
+    .brief .status{color:var(--accent);font-weight:650}
+    .brief .steps{display:flex;gap:4px;margin:10px 0}
+    .brief .steps i{height:5px;background:var(--line-strong);border-radius:5px;flex:1}
+    .brief i.done{background:var(--success)}.brief i.running{background:var(--accent)}
+    .brief i.failed,.brief i.uncertain{background:var(--danger)}
+    .brief .step{padding:15px 0;border-bottom:1px solid var(--line)}
+    .brief .choice{background:var(--accent-soft);border-radius:16px;padding:16px;margin:15px 0}
+    .brief .choice p{margin-bottom:0}.brief .choice button{margin-top:12px}.brief .choice>b{display:block}
     .tabbar{padding-top:8px}
     .tab-btn{gap:4px;color:var(--ink-2);font-size:12px;font-weight:550}
     .tab-btn .ico-wrap{width:58px;height:30px;border-radius:18px}
@@ -1274,6 +1295,8 @@ function buildThreads(){
 function updateTabBadges(){
   const activeItems=(state.triage||[]).filter(x=>(x.bucket||'active')==='active');
   const blockedCnt=activeItems.filter(x=>railStatus(x)==='needs-you').length+(state.notifications||[]).length;
+  const today=document.getElementById('badge-today'),needs=(state.outcomes||[]).filter(r=>r.state==='decision').length;
+  if(today){today.textContent=needs||'';today.style.display=needs?'inline-flex':'none'}
   const bNow=document.getElementById('badge-triage');
   if(bNow){bNow.textContent=blockedCnt>9?'9+':String(blockedCnt);bNow.classList.toggle('show',blockedCnt>0);bNow.classList.add('warn');}
   const inCnt=threadsCache.length;
@@ -1374,13 +1397,63 @@ function focusNeeds(){
   changeNow('status');
 }
 
+
+let briefFilter='All',briefId=null,briefChoice=null;
+function chooseAnswer(index){briefChoice=index;haptic('light');render(true)}
+async function sendAnswer(version){
+ const row=(state.outcomes||[]).find(r=>r.id===briefId);
+ if(!row||row.version!==version||!row.choices?.[briefChoice])return toast('The decision changed. Refresh first.');
+ const choice=row.choices[briefChoice];briefChoice=null;render(true);
+ try{
+  const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-Stellar-Decision':'1'},
+    body:JSON.stringify({op:'outcome-answer',id:row.id,version,choice})});
+  if(!(await r.json()).ok)throw Error();
+  toast('Confirming with Stellar…');
+  for(let i=0;i<8;i++){
+   await new Promise(resolve=>setTimeout(resolve,750));await refresh(true);
+   const updated=(state.outcomes||[]).find(x=>x.id===row.id);
+   if(updated?.answer===choice){haptic('done');toast('Decision recorded');return}
+  }
+ }catch(_){}
+ toast('Could not confirm. Check the outcome before retrying.');
+}
+function promptAnswer(r){
+ if(!r.choices?.length)return '<p>Choose an answer in Prism on your workstation.</p>';
+ if(briefChoice!==null)return `<p>Continue with <b>${esc(r.choices[briefChoice])}</b>? This resumes the remaining checks.</p><button onclick='sendAnswer(${Number(r.version)})'>Confirm decision</button> <button onclick='chooseAnswer(null)'>Back</button>`;
+ return r.choices.map((c,i)=>`<button onclick='chooseAnswer(${i})'>${esc(c)}</button>`).join(' ');
+}
+function openBrief(id){briefChoice=null;briefId=id;haptic('light');render(true);document.querySelector('.scroll').scrollTop=0}
+function filterBrief(f){briefFilter=f;render(true)}
+function outcomeBrief(rows){
+ const labels={decision:'Needs you',queued:'Queued',running:'Working',failed:'Check failed',uncertain:'Check worker',review:'Draft ready',planned:'Proposed',stopped:'Stopped',resolved:'Already passing',revoked:'Revoked',stale:'Earlier revision',expired:'Time expired',paused:'Paused'};
+ const names={baseline:'Reproduce the failure',control:'Check the control',draft:'Prepare patch',verify:'Verify patch',review:'Review scope'};
+ const attention=r=>['decision','failed','uncertain','stale'].includes(r.state);
+ const ready=r=>r.state==='review';
+ const label=r=>labels[r.state]||r.state;
+ const time=r=>new Date(r.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+ const cap=r=>`<div class='caption'><small>${esc(r.project)} · ${esc(r.head.slice(0,7))}</small><span class='status'>${esc(label(r))}</span></div>`;
+ const steps=r=>`<div class='steps' aria-hidden='true'>${r.tasks.map(t=>`<i class='${esc(t.state)}'></i>`).join('')}</div>`;
+ const row=rows.find(r=>r.id===briefId);
+ if(row)return `<div class='brief'><button onclick='openBrief(null)'>← All outcomes</button><p>${esc(time(row))} · Last recorded</p>${cap(row)}<h2>${esc(row.goal)}</h2>
+ ${row.question?`<div class='choice'><b>${esc(row.question)}</b>${promptAnswer(row)}</div>`:''}
+ ${row.answer?`<p>Decision · ${esc(row.answer)}</p>`:''}${steps(row)}
+ ${row.tasks.map(t=>`<div class='caption step'><b>${esc(names[t.name]||t.name)}</b><span>${esc(t.state)}${Number.isInteger(t.exit)?' · exit '+t.exit:''}</span></div>`).join('')}
+ <p>Draft only · Verify the current revision in Prism before using this result.</p>
+ <button onclick='copyText(&#39;stellar outcome show ${row.id}&#39;,&#39;Copied inspection command&#39;)'>Copy desktop command</button></div>`;
+ const count=rows.filter(attention).length;
+ const filtered=rows.filter(r=>briefFilter==='All'||(briefFilter==='Review'?ready(r):attention(r)));
+ return `<div class='brief'><small>PRISM · LAST REPORTED</small><h2>${count?count+(count===1?' needs attention':' need attention'):'Your project work'}</h2>
+ <p>${rows.length?rows.filter(ready).length+(rows.filter(ready).length===1?' draft':' drafts')+' for review · '+rows.filter(r=>r.state==='running').length+' running':'Enable mobile summaries on a project in your personal init. Terminal output and source files stay on your workstation.'}</p>
+ <div class='filters'>${['All','Attention','Review'].map(f=>`<button aria-pressed='${briefFilter===f}' onclick='filterBrief(&#39;${f}&#39;)'>${f}</button>`).join('')}</div>
+ ${filtered.sort((a,b)=>attention(b)-attention(a)).map(r=>`<button class='outcome' onclick='openBrief(&#39;${r.id}&#39;)'>${cap(r)}<strong>${esc(r.goal)}</strong>${steps(r)}<div class='caption'><small>${r.tasks.filter(t=>t.state==='done').length} of ${r.tasks.length} checks</small><small>${esc(time(r))} →</small></div></button>`).join('')||'<p>No outcomes here yet.</p>'}</div>`;
+}
 function stateSig(){
   try{
     return activeTab+'|'+inboxFilter+'|'+JSON.stringify({
       t:(state.triage||[]).map(x=>[x.host,x.pane_id,x.tab_name,x.project,x.harness,x.project_order,x.rail_status,x.park_note,x.state,x.bucket,x.summary,x.fg_proc,x.approval,x.preview,x.frozen,x.chips,x.unread,x.watchdog_reason]),
       n:(state.notifications||[]).map(x=>x.id),
       m:threadsCache.map(t=>[t.id,t.msgs.length,t.latest]),
-      p:state.projects,
+      o:state.outcomes,p:state.projects,
       w:(state.work_cards||[]).map(c=>[c.id,c.body])
     });
   }catch(_){return String(Date.now());}
@@ -1389,7 +1462,7 @@ function stateSig(){
 function render(force){
   updateTabBadges();
   if(document.getElementById('peersBackdrop')&&document.getElementById('peersBackdrop').classList.contains('open'))renderPeersSheet();
-  const titleMap={triage:'Sessions',inbox:'Inbox',projects:'Projects'};
+  const titleMap={today:'Today',triage:'Sessions',inbox:'Inbox',projects:'Projects'};
   document.getElementById('pageTitle').textContent=titleMap[activeTab]||'Now';
   document.getElementById('sessKicker').textContent=(state.session||'loom-mux').toUpperCase();
   renderVtPromptBar();
@@ -1403,6 +1476,9 @@ function render(force){
   const prevRail=el.querySelector('.rail');
   const prevRailLeft=prevRail?prevRail.scrollLeft:0;
 
+  if(activeTab==='today'){
+    el.innerHTML=outcomeBrief((state.outcomes||[]).filter(r=>/^[0-9a-f]{16}$/.test(r.id)));return;
+  }
   if(activeTab==='triage'){
     syncNowBar();
     const browsing=!nowQuery.trim()&&nowMode!=='parked';
@@ -2828,11 +2904,11 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catc
            [:meta {:name "viewport" :content "width=device-width,initial-scale=1,viewport-fit=cover"}]
            [:meta {:name "apple-mobile-web-app-capable" :content "yes"}]
            [:meta {:name "apple-mobile-web-app-status-bar-style" :content "black-translucent"}]
-           [:meta {:name "apple-mobile-web-app-title" :content "Loomux"}]
+           [:meta {:name "apple-mobile-web-app-title" :content "Stellar"}]
            [:meta {:name "theme-color" :content "#111110"}]
            [:link {:rel "manifest" :href "/manifest.json"}]
            [:link {:rel "apple-touch-icon" :href "/icon.svg"}]
-           [:title "Loomux"]
+           [:title "Stellar"]
            [:style loom-css]]
           [:body
            [:div {:class "app"}
@@ -2864,6 +2940,8 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catc
              [:main {:id "mainView"}]]
             [:button {:class "fab" :style "display:none" :id "fabBtn" :onclick "openNewSession()" :title "New Session" :aria-label "New Session"} (icon-svg :plus 24)]
             [:nav {:class "tabbar"}
+             [:button {:class "tab-btn" :id "nav-today" :onclick "setTab('today')"}
+              [:span {:class "ico-wrap"} (icon-svg :sparkles 19) [:span {:class "nav-badge" :id "badge-today"}]] "Today"]
              [:button {:class "tab-btn active" :id "nav-triage" :onclick "setTab('triage')"}
               [:span {:class "ico-wrap"} (icon-svg :zap 19) [:span {:class "nav-badge" :id "badge-triage"}]] "Sessions"]
              [:button {:class "tab-btn" :id "nav-inbox" :onclick "setTab('inbox')"}

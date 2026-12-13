@@ -224,7 +224,7 @@ async function exercise(browser, width) {
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: execFileSync('which', ['chromium']).toString().trim(),
+    executablePath: process.env.CHROME || execFileSync('which', ['chromium']).toString().trim(),
   });
   try {
     for (const width of [320, 390, 430]) await exercise(browser, width);
