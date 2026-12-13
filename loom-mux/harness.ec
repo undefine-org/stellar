@@ -294,8 +294,13 @@
   ;; Pass argv directly. Neither labels nor command arguments are shell source.
   (when (or (empty? label) (empty? argv)) (throw "Usage: stellar prism check NAME -- PROGRAM [ARGS]"))
   {:op "new-tab" :name label :cwd cwd :focus false :cmd "/bin/sh"
-   :args (into ["-c" (str "printf '\\033]133;C\\007'; \"$@\""
-                           "; rc=$?; printf '\\n%s finished (exit %s)\\n\\033]133;D;%s\\007' \"$0\" \"$rc\" \"$rc\"; exec /bin/sh -i")
+   :args (into ["-c" (str "stamp() { git --no-optional-locks -c core.fsmonitor=false rev-parse --short=12 HEAD 2>/dev/null || return; "
+                           "git --no-optional-locks -c core.fsmonitor=false status --porcelain --ignore-submodules=all 2>/dev/null | cksum; }; "
+                           "before=$(stamp); printf '\\033]133;C\\007'; \"$@\"; rc=$?; "
+                           "after=$(stamp); if [ -n \"$before\" ]; then "
+                           "printf '\\nHost check · %s' \"${before%%[[:space:]]*}\"; "
+                           "if [ \"$before\" != \"$after\" ]; then printf ' · HEAD or Git status changed'; fi; fi; "
+                           "printf '\\n%s finished (exit %s)\\n\\033]133;D;%s\\007' \"$0\" \"$rc\" \"$rc\"; exec /bin/sh -i")
                 label] argv)})
 
 (defn review-session [step cwd]

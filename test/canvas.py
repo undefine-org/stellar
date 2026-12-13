@@ -1,4 +1,5 @@
 """Drive the packaged private workspace with a loopback model and disposable repo."""
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -16,23 +17,27 @@ requests = []
 
 class Model(BaseHTTPRequestHandler):
     def do_POST(self):
-        data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        requests.append(data['messages'])
-        answer = ['Inspect the whitespace check.', '{"rail":37}', '{"allow":"push"}'][len(requests)-1]
-        body = json.dumps({'choices':[{'message':{'content':answer}}]}).encode()
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        requests.append(data["messages"])
+        answer = ["Inspect the whitespace check.", '{"rail":37}', '{"allow":"push"}'][len(requests) - 1]
+        body = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
         self.send_response(200)
-        self.send_header('Content-Length', str(len(body)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
 
 binary = Path(sys.argv[1]).resolve()
-with tempfile.TemporaryDirectory(prefix='canvas-') as root, ThreadingHTTPServer(('127.0.0.1',0),Model) as model:
+with (
+    tempfile.TemporaryDirectory(prefix="canvas-") as root,
+    ThreadingHTTPServer(("127.0.0.1", 0), Model) as model,
+):
     threading.Thread(target=model.serve_forever, daemon=True).start()
     home = Path(root)
-    shutil.copytree(Path(__file__).resolve().parents[1]/'examples/offline', home/'.config/stellar')
-    with (home/'.config/stellar/init.ec.org').open('a') as file:
-        file.write("""
+    shutil.copytree(Path(__file__).resolve().parents[1] / "examples/offline", home / ".config/stellar")
+    with (home / ".config/stellar/init.ec.org").open("a") as file:
+        file.write(
+            """
 #+begin_src ec
 (ns test.projects (:require [stellar.project :as project]))
 (project/register! :checkout
@@ -40,31 +45,40 @@ with tempfile.TemporaryDirectory(prefix='canvas-') as root, ThreadingHTTPServer(
  :failure "disabled" :checks {:syntax "python3 -m py_compile feature.py"} :inputs ["feature.py"] :edit ["feature.py"] :packages ["python3"]
  :edits [{:path "feature.py" :before "False" :after "True"}]}}})
 #+end_src
-""" % home)
-    with workspace(binary,home) as (call,env):
+"""
+            % home
+        )
+    with workspace(binary, home) as (call, env):
+
         def git(*args):
-            subprocess.run(['git',*args],cwd=root,check=True,env=env)
-        git('init','-q')
-        (home/'feature.py').write_text('def enabled(): return False\n')
-        git('add','feature.py')
-        git('-c','user.name=Test','-c','user.email=test@example.org','commit','-qm','baseline')
-        (home/'feature.py').write_text('def enabled(): return True  \n')
-        call('jobs','run','sample')
-        call('prism','check','Unit suite','--','printf','%s','private-marker-$(touch injected)')
-        env['STELLAR_MODEL_URL']='http://127.0.0.1:'+str(model.server_port)
-        env.update(STELLAR_ECVM_HOST='fixture', ECVM_BUILD_RELEASE='/fixture')
-        server=subprocess.Popen([binary,'canvas','--no-open'],cwd=root,env=env,
-                                text=True,stdout=subprocess.PIPE)
+            subprocess.run(["git", *args], cwd=root, check=True, env=env)
+
+        git("init", "-q")
+        (home / "feature.py").write_text("def enabled(): return False\n")
+        git("add", "feature.py")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "baseline")
+        (home / "feature.py").write_text("def enabled(): return True  \n")
+        call("jobs", "run", "sample")
+        call("prism", "check", "Unit suite", "--", "printf", "%s", "private-marker-$(touch injected)")
+        env["STELLAR_MODEL_URL"] = "http://127.0.0.1:" + str(model.server_port)
+        env.update(STELLAR_ECVM_HOST="fixture", ECVM_BUILD_RELEASE="/fixture")
+        server = subprocess.Popen(
+            [binary, "canvas", "--no-open"], cwd=root, env=env, text=True, stdout=subprocess.PIPE
+        )
         try:
-            url=server.stdout.readline().strip()
-            assert url.startswith('http://127.0.0.1:')
-            subprocess.run(['node',Path(__file__).with_suffix('.cjs')],check=True,timeout=100,
-                           env=dict(os.environ,PRIVATE_URL=url))
-            snapshot=call('prism','show')
-            assert Path(snapshot['path']).with_name('canvas.json').is_file()
-            assert snapshot['saved']['rail']==32
-            assert not (home/'injected').exists()
-            assert len(requests)==3 and 'private-marker' not in str(requests)
+            url = server.stdout.readline().strip()
+            assert url.startswith("http://127.0.0.1:")
+            subprocess.run(
+                ["node", Path(__file__).with_suffix(".cjs")],
+                check=True,
+                timeout=100,
+                env=dict(os.environ, PRIVATE_URL=url),
+            )
+            snapshot = call("prism", "show")
+            assert Path(snapshot["path"]).with_name("canvas.json").is_file()
+            assert snapshot["saved"]["rail"] == 32
+            assert not (home / "injected").exists()
+            assert len(requests) == 3 and "private-marker" not in str(requests)
         finally:
             server.terminate()
             server.wait(timeout=10)

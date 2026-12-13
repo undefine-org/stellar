@@ -9122,7 +9122,7 @@ mv -f \"$file.tmp\" \"$file\""
         version (get msg "version")
         choice (get msg "choice")
         row (first (filter #(= id (get % "id")) (owner-outcomes)))]
-    (if (and (= "owner" (:caller auth)) (= "1" (http-header raw "x-stellar-decision"))
+    (if (and (nil? (:grant auth)) (= "owner" (:caller auth)) (= "1" (http-header raw "x-stellar-decision"))
              (= "decision" (get row "state")) (= version (get row "version"))
              (some #(= choice %) (get row "choices"))
              (re-matches #"[a-f0-9]{16}" id) (int? version))
@@ -9314,7 +9314,7 @@ mv -f \"$file.tmp\" \"$file\""
           (http-respond! fd (:status auth) "application/json" (ec.data.codec.json/encode {:ok false :error (:error auth)}))
           (let [local-only? (= (url-param query "local") "1")
                 base (cond-> (build-mobile-state-json (not local-only?) true)
-                       (= "owner" (:caller auth)) (assoc :outcomes (owner-outcomes)))
+                       (and (nil? (:grant auth)) (= "owner" (:caller auth))) (assoc :outcomes (owner-outcomes)))
                 g (:grant auth)
                 scoped (if (and (map? g) (> (count (str (or (:scope g) ""))) 0))
                          (let [sc (:scope g)]
