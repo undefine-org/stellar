@@ -60,7 +60,8 @@ export PATH="$JAVA_HOME/bin:$BT_DIR:$PATH"
 # 0. Compile on-device Enchant ECIMG003 image (with --keep-repl)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-cp -r "$DIR/assets" "$WORK/assets"
+mkdir -p "$WORK/assets"
+if [[ -d "$DIR/assets" ]]; then cp -r "$DIR/assets/." "$WORK/assets/"; fi
 if [[ -z "$RUNTIME_APK" && -x "$EC_BIN" && -f "$ENCHANT_REPO/priv/boot/core.bl" ]]; then
   "$EC_BIN" image build "$DIR/loomux_android.ec" \
     --core="${STELLAR_ANDROID_CORE:-$ENCHANT_REPO/priv/boot/core.bl}" \
