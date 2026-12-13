@@ -70,3 +70,19 @@ Read the [implementation plan](research/2612-stellar-plan.ec.org),
 for the proposed fleet and application architecture.
 
 Stellar is licensed under [AGPL-3.0-only](LICENSE). See [NOTICE.md](NOTICE.md).
+
+## Rebuild the interactive site
+
+The [showcase](site.ec.org) replays real runs in a static page. Build the
+Linux package, then collect fresh evidence in disposable workspaces.
+
+```sh
+nix build .#stellar
+nix develop --command python3 tools/site.py dist/site
+```
+
+Open `dist/site/index.html`. The [showcase workflow](.github/workflows/showcase.yml)
+uses Enchant Scenario to check the first and revised seating reports. It
+also transfers a live shell between Stellar processes and compares the shell
+ID and report digest. The job exercises both demos in Chromium and saves
+the site, `scenario.json` and screenshots as a workflow artifact.

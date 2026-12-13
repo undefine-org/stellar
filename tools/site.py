@@ -3,6 +3,8 @@ import json, os, re, subprocess
 from html import escape
 from pathlib import Path
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 root = Path(__file__).resolve().parents[1]
 out = Path(sys.argv[1])
@@ -26,7 +28,7 @@ def markup(node):
     if isinstance(node, str):
         return escape(node)
     tag, attrs, *children = node
-    props = ''.join(f' {k}="{escape(v)}"' for k, v in attrs.items())
+    props = ''.join(f' {k}="{escape(v)}"' for k, v in attrs.items() if v is not None)
     if tag == 'br':
         return '<br>'
     return f'<{tag}{props}>' + ''.join(map(markup, children)) + f'</{tag}>'
@@ -34,7 +36,26 @@ def markup(node):
 
 source = root / 'site.ec.org'
 ec = os.environ.get('EC') or os.environ.get('LOOM_TUI_EC') or 'enchant-native'
-model = json.loads(subprocess.check_output([ec, 'run', source], cwd=root))
+stellar = os.environ.get('STELLAR_BIN', str(root/'result/bin/stellar'))
+
+
+def capture(route):
+    # Each command starts and closes a separate temporary Stellar workspace.
+    return subprocess.check_output([stellar, 'tour', route], text=True, timeout=240)
+
+
+sys.path.insert(0, str(root / 'test'))
+from release import exercise
+
+with tempfile.TemporaryDirectory(prefix='stellar-scene-') as tmp, ThreadPoolExecutor(max_workers=2) as pool:
+    tours = pool.map(capture, ['room', 'groups'])
+    snapshots = exercise(Path(stellar).resolve(), Path(tmp))
+    room, groups = tours
+env = dict(os.environ, STELLAR_ROOM_RUN=room, STELLAR_GROUPS_RUN=groups,
+           STELLAR_HANDOFF=json.dumps(snapshots))
+model = json.loads(subprocess.check_output([ec, 'run', source], cwd=root, env=env))
+(out/'scenario.json').write_text(json.dumps(model['runs'], indent=2) + '\n')
 template, = re.findall(r'^#\+begin_export html\n(.*?)^#\+end_export', source.read_text(), re.M | re.S)
 page = template.replace('<!--views-->', ''.join(map(markup, model.pop('pages'))))
+page = page.replace('<!--messages-->', ''.join(map(markup, model.pop('messages'))))
 (out/'index.html').write_text(page.replace('/*sky*/', json.dumps(model, separators=(',', ':'))))

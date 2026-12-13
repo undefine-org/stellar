@@ -2,17 +2,83 @@
 
 * One decision, three skies
 
-The browser gets three precomputed plans. The thirty lights keep their
+The build runs both branches of =stellar tour= in isolated workspaces.
+Scenario compares each revised report with the first and checks the history.
+The browser replays these results. The thirty lights keep their
 identities as they move. No daemon, model or credentials run on this page.
-Build with =nix develop --command python3 tools/site.py dist/site=.
+Build with =nix build .#stellar= then =nix develop --command python3 tools/site.py dist/site=.
 With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/site.cjs=.
 
 #+begin_src enchant
 (ns stellar.showcase
-  (:require [scene.geometry :as geometry]
+  (:require [scenario :as s]
+            [clojure.string :as str]
+            [ui.patterns.activity.beat :as beat]
+            [scene.geometry :as geometry]
             [scene.camera :as camera]
             [ui.design.motion :as motion]
             [ui.render.web :as web]))
+
+(defn reports [output]
+  (let [lines (mapv str/trim (str/split-lines output))]
+    (filterv (fn [s] (str/includes? s "seats available.")) lines)))
+
+(defn recording [rows]
+  {:live? true
+   :open (fn [_] (atom nil))
+   :step! (fn [state event] (reset! state (nth rows (nth event 2))))
+   :observe (fn [state _ lens] (lens @state))
+   :claim! (fn [state _ claim ctx] (claim @state ctx))
+   :close! (fn [state] @state)})
+
+(defn replay [route output edit result]
+  (let [rows (reports output)
+        steps [(s/does :agent 0)
+               (s/sees :you (fn [row _] (= row "24 seats available. Short by 6."))
+                       "The first report finds six missing seats.")
+               (s/witness :you identity :original)
+               (s/does :you 1)
+               (s/sees :agent (fn [row _] (and (= row result) (str/includes? output edit)))
+                       "One edit changes the seating plan.")
+               (s/witness :you identity :revised)
+               (s/does :you 2)
+               (s/sees :you (fn [row ctx] (= row (:original (:witnesses ctx))))
+                       "The original report is still available.")]
+        story (s/scenario route {:you {} :agent {}} steps)
+        run (s/run-world story (recording rows))]
+    (when-not (and (= 3 (count rows)) (:ok run) (= 3 (count (:verdicts run))))
+      (throw (str "Invalid Stellar tour " route " " (:verdicts run))))
+    {:route route :edit edit :reports (:witnesses run) :checks (:verdicts run)}))
+
+(def runs
+  [(replay "room" (ec.sys/env "STELLAR_ROOM_RUN") "- :SEATS: 24\n  + :SEATS: 36"
+           "36 seats available. Everyone fits with 6 to spare.")
+   (replay "groups" (ec.sys/env "STELLAR_GROUPS_RUN") "- :GROUPS: 1\n  + :GROUPS: 2"
+           "24 seats available. Everyone fits with 9 to spare.")])
+
+(defn handoff [snapshots]
+  (let [story (s/scenario "Live handoff" {:stellar {} :you {}}
+                [(s/does :stellar 0)
+                 (s/witness :you identity :before)
+                 (s/does :stellar 1)
+                 (s/sees :you (fn [row ctx]
+                               (not= (get row "service") (get (:before (:witnesses ctx)) "service")))
+                         "A different process took over.")
+                 (s/sees :you (fn [row ctx]
+                               (= (get row "shell") (get (:before (:witnesses ctx)) "shell")))
+                         "The same shell is still running.")
+                 (s/sees :you (fn [row ctx]
+                               (= (get row "report") (get (:before (:witnesses ctx)) "report")))
+                         "The saved report has identical contents.")])
+        run (s/run-world story (recording snapshots))]
+    (when-not (and (:ok run) (= 2 (count snapshots))
+                   (every? (fn [row] (and (int? (get row "service")) (int? (get row "shell"))
+                                          (= 64 (count (get row "report"))))) snapshots))
+      (throw "Handoff failed"))
+    {:route "handoff" :snapshots snapshots :checks (:verdicts run)}))
+
+(defn message [actor text glyph]
+  (:tree (web/compile-tree (beat/beat {:glyph glyph :text text :tag actor}))))
 
 (defn plan [seats groups]
   (let [needed (quot (+ 29 groups) groups)]
@@ -37,17 +103,25 @@ With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/s
      (into [:div {:class "actions"}] actions)])))
 
 (def pages
-  [(view "intro" "One space." "Many hands."
-         "A programmable workspace for people and agents."
-         [[:button {:id "start"} "Try a task  →"] [:button {:class "install"} "Get Stellar"]])
+  [(view "intro" "Run agents." "Stay in control."
+         "Stellar is a workspace for you and AI agents. Give them jobs, close your terminal, and come back to the results."
+         [[:button {:id "start"} "Try a task  →"] [:button {:id "swap"} "Keep a session alive"]])
+   (view "transfer" "New service." "Same shell."
+         "Swap the program running your workspace without closing your terminal. Watch the IDs."
+         [[:button {:id "replace"} "Replace Stellar  →"] [:button {:id "home"} "Back"]])
    (view "task" "30 guests." "24 seats."
-         "Your agent flagged six missing seats. Change one line in the plan."
-         [[:button {:id "room"} "Bigger room"] [:button {:id "groups"} "Two groups"]])
+         "Each star is a guest. Six need seats. Pick a fix and the agent will check your new plan."
+         [[:button {:id "room"} "Room for 36"] [:button {:id "groups"} "Two groups"]])
    (view "result" "Everyone" "fits." ""
-         [[:button {:class "install"} "Run it locally  ↗"] [:button {:id "retry"} "First report"]])])
+         [[:button {:class "install"} "Run it locally  ↗"] [:button {:id "retry"} "Go back"]])])
 
 (println (ec.data.codec.json/encode
-  {:pages pages
+  {:pages pages :runs (conj runs (handoff (ec.data.codec.json/decode (ec.sys/env "STELLAR_HANDOFF"))))
+   :messages [(message "You" "Check the seating plan" "↗")
+              (message "Agent" "6 guests need seats" "✦")
+              (message "You" "Switch to 36 seats" "↗")
+              (message "You" "Split into two groups" "↗")
+              (message "Agent" "All 30 guests fit" "✦")]
    :plans [(plan 24 1) (plan 36 1) (plan 24 2)]
    :paths [(orbit 0.96 66 -32) (orbit 0.78 61 32) (orbit 0.65 70 -78)]
    :spring (motion/resolve-spring :ambient)
@@ -57,8 +131,8 @@ With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/s
 * The projection
 
 Keep the copy readable before the first animation frame. Use the browser's
-canvas as a projection surface for the sampled spatial curves. The only
-persistent state is the address of the journal.
+canvas as a projection surface for the sampled spatial curves. The live handoff uses a separate offline fixture. Only process IDs and
+the SHA-256 of its report cross into the page.
 
 #+begin_export html
 <!doctype html>
@@ -66,7 +140,7 @@ persistent state is the address of the journal.
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080910">
-<title>Stellar — One workspace for people and agents</title>
+<title>Stellar — A workspace for you and your AI agents</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--gold:#ffcc95;--dim:#b9bccb}
@@ -103,7 +177,7 @@ footer{border-top:1px solid #ffffff20;color:var(--dim)}
 footer a{color:#ffefd9}
 #pause{min-width:44px;min-height:44px}
 #record{font:14px/1.6 monospace;color:var(--gold);margin-top:20px}
-#record:empty{display:none}
+#record[hidden]{display:none}
 dialog{border:1px solid #ffffff35;border-radius:22px;background-color:#11111e;padding:30px;width:min(92%,530px)}
 dialog::backdrop{background:#03030bd9}
 dialog button{float:right}
@@ -117,34 +191,104 @@ dialog a{text-decoration:underline;display:inline-block;margin-top:27px}
  nav,.actions,footer{font-size:13px}nav{gap:13px}
  main{display:flex;flex-direction:column;justify-content:center;min-height:0}
  canvas{position:relative;width:100%;height:min(90vw,43svh);min-height:245px}
- article{text-align:center;padding:0 0 28px}
+ article{text-align:center;padding:20px 0 28px}
  h1{font-size:clamp(42px,11.4vw,70px);margin:12px 0}
  p{max-width:32ch;margin:0 auto 20px;font-size:16px}.actions{justify-content:center;gap:19px}
  .meta{font-size:10px;gap:6px}small{font-size:10px}.actions button:first-child{padding:0 17px}
 }
 @media(max-width:380px){footer{font-size:11px}.meta{font-size:9px;gap:0}#pause{min-width:34px}}
+#intro h1{font-size:clamp(48px,6vw,110px)}
+#intro p{max-width:min(38ch,38vw);font-size:clamp(16px,1.25vw,22px)}
+#signals{position:absolute;inset:0;pointer-events:none}
+[data-part=beat-row]{position:absolute;display:none}
+[data-part=beat-row].shown{display:block}
+[data-part=beat-chip]{display:flex;align-items:center;gap:10px;font-size:14px;padding:10px 15px;border:1px solid #ffcc9560;background:#12131ff5;border-radius:16px 16px 16px 3px;box-shadow:0 5px 35px #0007}
+[data-part=beat-glyph],[data-part=beat-tag]{color:var(--gold);order:-1}
+[data-part=beat-tag]{font-weight:600}
+[data-part=beat-row]:is(:nth-child(2),:last-child) [data-part=beat-chip]{border-color:#98bbff66;border-radius:16px 16px 3px 16px}
+[data-part=beat-row]:is(:nth-child(2),:last-child) span:is([data-part]){color:#abcaff}
+[data-part=beat-row].reply{bottom:var(--edge);right:4%}
+[data-part=beat-row].request{top:var(--edge);left:51%}
+#record{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font:14px system-ui;color:var(--dim)}
+#inspect{text-decoration:underline;text-underline-offset:4px}
+#history{width:min(94%,570px)}
+#history p{margin:12px 0}
+#history pre{font:14px/1.65 monospace;margin:12px 0;padding:15px;background:#090b13;border-radius:12px;color:var(--gold);white-space:pre-wrap}
+#history a{margin-top:12px}
+@media(prefers-reduced-motion:no-preference){
+ .shown [data-part=beat-chip],section.active{animation:arrive .45s both}
+ .reply.shown [data-part=beat-chip]{animation-delay:.56s}
+ @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+}
+@media(max-width:880px){
+ #intro h1{font-size:clamp(39px,10.5vw,66px)}
+ #intro p{max-width:38ch}
+ [data-part=beat-chip]{font-size:12px;padding:6px 10px;gap:6px}
+ [data-part=beat-row].request{left:3%}
+ [data-part=beat-row].reply{right:3%;bottom:auto;top:calc(var(--bottom) - 32px)}
+ #record{justify-content:center;margin:12px auto 0;font-size:13px}
+}
+#transfer h1{font-size:clamp(42px,5.9vw,106px)}
+#terminal{position:absolute;width:min(39%,420px);left:72.5%;transform:translate(-50%,-50%);background:#0d1020f5;border:1px solid #ffffff40;border-radius:20px;box-shadow:0 25px 70px #0009;overflow:hidden;font:15px/1.6 monospace}
+.bar,.line,#prompt{padding:12px 22px}
+.bar{background:#ffffff0b;font:14px system-ui}
+.bar b{color:var(--gold)}
+.bar span,.line output{float:right}
+.line{color:#bbbfd0;border-bottom:1px solid #ffffff10}
+.line output{color:#b9f0ce}
+#old{color:var(--dim)}
+#service{color:var(--gold)}
+#prompt{color:#b9f0ce}
+#prompt i{display:inline-block;width:8px;height:14px;background:#b9f0ce;vertical-align:middle}
+#proof{pointer-events:auto;text-decoration:underline;text-underline-offset:4px;font-size:14px}
+#proof:not([hidden]){display:inline-block;margin-top:20px}
+@media(max-width:880px){
+ #terminal{width:min(96%,365px);left:50%;font-size:13px}
+ .bar,.line,#prompt{padding:9px 13px}
+ #transfer h1{font-size:clamp(36px,10vw,62px)}
+ nav{gap:10px;font-size:12px}
+}
+@media(max-width:360px){.brand{font-size:17px}.brand svg{width:17px}nav{font-size:11px}}
 </style>
 <div class="shell">
 <header>
 <a class="brand" href="./"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0Q21 18 40 20Q21 22 20 40Q19 22 0 20Q19 18 20 0"/><circle cx="32" cy="7" r="3"/></svg>Stellar</a>
-<nav><a href="journal.html">Journal</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a></nav>
+<nav><button class="install">Get Stellar</button><a href="journal.html">Journal</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a></nav>
 </header>
 <main>
 <canvas aria-hidden="true"></canvas>
+<div id="signals"><!--messages--></div>
+<div id="terminal" hidden>
+<div class="bar"><b>✦</b> Stellar <span>Recorded session</span></div>
+<div class="line">Service ID <output><span id="old"></span><span id="service"></span></output></div>
+<div class="line">Shell ID <output id="shell"></output></div>
+<div class="line">Report hash <output id="digest"></output></div>
+<div id="prompt">$ echo $STELLAR_FIXTURE<br>alive <i></i></div>
+</div>
 <article aria-live="polite">
-<small id="stage">Stellar / 0.1.0</small>
+<small id="stage">Stellar 0.1.0 · Open source</small>
 <!--views-->
-<div id="record"></div>
+<a id="proof" hidden href="scenario.json">View the test evidence ↗</a>
+<div id="record" hidden><span id="summary"></span><button id="inspect">See what ran</button></div>
 <noscript><a style="pointer-events:auto" href="journal.html">Read the journal</a></noscript>
 </article>
 </main>
 <footer><a href="https://github.com/undefine-org/stellar/blob/main/site.ec.org">Made with Enchant ↗</a>
-<div class="meta"><span id="legend">03 ORBITS · 30 STARS</span><button id="pause" aria-label="Pause motion">Ⅱ</button></div></footer>
+<div class="meta"><span id="legend">30 STARS · 30 GUESTS</span><button id="pause" aria-label="Pause motion">Ⅱ</button></div></footer>
 </div>
-<dialog aria-labelledby="get">
+<dialog id="history" aria-labelledby="historyTitle">
+<button id="back" aria-label="Close">✕</button>
+<h2 id="historyTitle">Inside the run</h2>
+<p>Stellar ran a local counting program twice. You’re replaying its saved reports. Nothing was booked.</p>
+<small>First report</small><p id="before"></p>
+<div id="diff"><small>One edit to meeting.ec.org</small><pre></pre>
+<small>Second report</small><p id="after"></p></div>
+<a href="journal.html#take-a-turn">Explore the program ↗</a>
+</dialog>
+<dialog id="installer" aria-labelledby="get">
 <button id="close" aria-label="Close">✕</button>
-<h2 id="get">Run Stellar</h2>
-<p>Two local workers. No account needed.</p>
+<h2 id="get">Try Stellar locally</h2>
+<p>Replay the seating task in a temporary workspace. Stellar runs the checks on your computer.</p>
 <p>On x86-64 Linux with Nix flakes</p>
 <code>nix run github:undefine-org/stellar/v0.1.0#stellar -- tour</code>
 <button id="copy">Copy command</button>
@@ -186,7 +330,12 @@ function resize(){
  w=canvas.clientWidth;h=canvas.clientHeight
  const dpr=Math.min(2,devicePixelRatio), mobile=matchMedia('(max-width:880px)').matches
  canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr)
- cx=w*(mobile ? .5 : .725);cy=h*.5;r=Math.min(w*(mobile ? .47 : .265),h*.477)
+ cx=w*(mobile ? .5 : .725);cy=h*.5;r=Math.min(w*(mobile ? .47 : .265),h*(plan<0 ? .47 : .398))
+ const edge=Math.max(mobile?4:24,cy-r*(plan<0? .83 : 1.08))
+ $('#terminal').style.top=(canvas.offsetTop+cy)+'px'
+ const top=canvas.offsetTop
+ $('#signals').style.setProperty('--edge',(edge+top)+'px')
+ $('#signals').style.setProperty('--bottom',(top+h-edge)+'px')
  seed=75
  for(let i=0;i<w*h/520;i++){
    const x=random()*w,y=random()*h,size=.2+random()**4*1.5
@@ -295,21 +444,67 @@ function motion(value){
  $('#pause').setAttribute('aria-label',paused?'Play motion':'Pause motion')
  wake()
 }
+function signals(){
+ const rows=[...document.querySelectorAll('[data-part=beat-row]')]
+ for(const row of rows)row.className=''
+ rows[plan>0?plan+1:0].className='request shown'
+ rows[plan>0?4:1].className='reply shown'
+}
+function show(active){
+ for(const section of document.querySelectorAll('section')){
+   section.hidden=active!==section
+   section.classList.toggle('active',active===section)
+ }
+ active.querySelector('button').focus({preventScroll:true})
+}
+function transfer(step){
+ const snapshot=sky.runs[2].snapshots[step]
+ $('#signals').hidden=true
+ $('#terminal').hidden=$('#proof').hidden=false
+ $('#stage').textContent='Service handoff / Replay'
+ $('#legend').textContent='1 SHELL · 1 REPORT'
+ $('#old').textContent=step?sky.runs[2].snapshots[0].service+' → ':''
+ $('#service').textContent=snapshot.service
+ $('#shell').textContent=snapshot.shell
+ $('#digest').textContent=snapshot.report.slice(0,10)
+ $('#replace').textContent=step?'Replay':'Replace Stellar  →'
+ $('#replace').onclick=()=>transfer(1-step)
+ $('#transfer p').textContent=step
+   ? 'A new Stellar process took over. Your shell kept running. The saved report is identical.'
+   : 'Swap the program running your workspace without closing your terminal. Watch the IDs.'
+ show($('#transfer'))
+ resize()
+ if(!paused)$('#service').parentElement.animate([{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}],450)
+}
+$('#swap').onclick=()=>transfer(0)
+
+$('#home').onclick=()=>{
+ $('#signals').hidden=false
+ $('#terminal').hidden=$('#proof').hidden=true
+ $('#stage').textContent='Stellar 0.1.0 · Open source'
+ $('#legend').textContent='30 STARS · 30 GUESTS'
+ show($('#intro'))
+ resize()
+}
 function choose(next){
  previous=Array.from({length:30},(_,i)=>position(i))
  plan=next;transition=0
  if(plan>=0)target=tilt=speed=0
  const p=sky.plans[plan],done=plan>0
  const active=$(done?'#result':'#task')
- for(const section of document.querySelectorAll('section')){
-   section.hidden=active!==section
-   section.classList.toggle('active',active===section)
- }
- $('#stage').textContent=done?'02 / Agent report · simulation':'01 / Workshop simulation'
+ show(active)
+ const run=sky.runs[plan===2?1:0]
+ $('#stage').textContent=done?'02 / New report':'01 / Seating check'
  $('#legend').textContent=done?'30 SEATED':'24 SEATED · 6 WAITING'
- $('#record').textContent='meeting.ec.org  '+(plan===1?':SEATS: 36':plan===2?':GROUPS: 2':':SEATS: 24')
- $('#result p').textContent=(plan===2?'15 per group. ':'One larger room. ')+p.spare+' seats to spare.'
- active.querySelector('button').focus({preventScroll:true})
+ $('#record').hidden=false
+ $('#summary').textContent=done?'Both reports saved':'Recorded run'
+ $('#before').textContent=run.reports.original
+ $('#diff').hidden=!done
+ $('#diff pre').textContent=run.edit.replace('  +','+')
+ $('#after').textContent=run.reports.revised
+ $('#result p').textContent=(plan===2?'15 guests per group. ':'One room for 30 guests. ')+p.spare+' seats to spare.'
+ signals()
+ resize()
  wake()
 }
 $('#start').onclick=$('#retry').onclick=()=>choose(0)
@@ -320,9 +515,11 @@ reduce.onchange=e=>motion(e.matches)
 document.querySelectorAll('.install').forEach(b=>b.onclick=()=>{
  $('code').textContent='nix run github:undefine-org/stellar/v0.1.0#stellar -- tour'+(['',' room',' groups'][plan]||'')
  $('#copy').textContent='Copy command'
- $('dialog').showModal()
+ $('#installer').showModal()
 })
-$('#close').onclick=()=>$('dialog').close()
+$('#close').onclick=()=>$('#installer').close()
+$('#inspect').onclick=()=>$('#history').showModal()
+$('#back').onclick=()=>$('#history').close()
 $('#copy').onclick=async()=>{
  try{await navigator.clipboard.writeText($('code').textContent);$('#copy').textContent='Copied'}
  catch{window.getSelection().selectAllChildren($('code'));$('#copy').textContent='Select and copy'}
@@ -330,7 +527,7 @@ $('#copy').onclick=async()=>{
 canvas.onpointermove=e=>{if(plan<0)target=(e.offsetX-cx)/r*.36}
 canvas.onpointerleave=()=>target=0
 new ResizeObserver(resize).observe(canvas)
-resize();motion(paused)
+signals();resize();motion(paused)
 </script>
 </html>
 #+end_export

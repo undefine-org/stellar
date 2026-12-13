@@ -1,5 +1,7 @@
 """Exercise the packaged Stellar daemon against disposable state only."""
+import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -85,18 +87,31 @@ def exercise(binary, home):
         tab = call("new-tab", "--name", "handoff", "--", "/bin/sh")["tab"]
         time.sleep(.25)
         call("send-keys", tab["id"], "export STELLAR_FIXTURE=alive")
+        def snapshot(label):
+            # Keep only the shell identity and a digest, never terminal contents.
+            call("send-keys", tab["id"], 'echo ' + label + '-$$-$STELLAR_FIXTURE')
+            marker = re.compile(label + r"-(\d+)-alive")
+            def shell_id():
+                return marker.search(call("read-pane", tab["id"])["content"])
+            wait_until(shell_id)
+            report = call("jobs", "inspect", run)["report"]
+            assert report == detail["report"]
+            return {"shell": int(shell_id()[1]), "report": hashlib.sha256(report.encode()).hexdigest()}
+
+        before = snapshot("BEFORE")
         handoff = home / "transfer.sock"
         second = start("--handoff-recv", str(handoff))
         wait_until(handoff.is_socket)
         assert call("handoff-send", str(handoff))["handed_off"] == 1
         first.wait(timeout=30)
         wait_until(lambda: (home / "mux.sock").is_socket(), timeout=30)
-        call("send-keys", tab["id"], 'echo CHECK-$STELLAR_FIXTURE')
-        wait_until(lambda: "CHECK-alive" in call("read-pane", tab["id"])["content"])
+        after = snapshot("AFTER")
+        assert before == after
         assert call("jobs", "runs")["runs"][0]["artifact"] == card["artifact"]
         call("shutdown")
         second.wait(timeout=30)
         print("PASS live shell handoff and run history recovery")
+        return [dict(before, service=first.pid), dict(after, service=second.pid)]
     finally:
         for child in children:
             if child.poll() is None:
