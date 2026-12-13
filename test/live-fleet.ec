@@ -19,6 +19,11 @@
         (assert (= (set ids) (set (map #(get % "id") rows))))
         (assert (every? #(= 0 (get % "exit")) rows))
         (assert (= (set (map #(str "worker-" (inc %) "\n") (range size))) (set (map #(get % "output") rows))))
+        (when-let [marker (ec.sys/env "STELLAR_TRIAL_READY")]
+          (ec.io.fs/write marker (str size))
+          (vm/wait-for 120 (fn [] (ec.io.fs/exists? (str marker ".go"))))
+          (let [probe (vm/api {:op "exec" :id (first ids) :cmd "echo alive"})]
+            (assert (= "alive\n" (get probe "output")))))
         (println (ec.data.codec.json/encode {:batch batch :guests size :elapsed_ms (- (now) started)
                                            :ready_ms (mapv #(get % "ms") rows)})))
       (finally

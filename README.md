@@ -2,8 +2,7 @@
 
 **The programmable environment in which people and agents work together.**
 
-Open [A seat for everyone](research/2612-stellar-together.html) locally in
-your browser, read the [executable book](research/2612-stellar-together.ec.org) or run
+Open [A seat for everyone](https://undefine-org.github.io/stellar/) in your browser, read the [executable book](research/2612-stellar-together.ec.org) or run
 `nix run .#stellar -- tour` from the checkout. Decide how to seat thirty
 people in a room with twenty-four chairs. The book itself runs the helper.
 
@@ -11,6 +10,16 @@ Stellar keeps terminals and agent jobs running after you disconnect. A local
 Enchant daemon owns the terminal sessions, an Org agenda and the history of
 each run. Use the Work tab to see what needs attention. Optional ECVM reviews
 let an agent edit and test a pull request in an offline guest and return a draft.
+
+## Try it without a checkout
+
+On x86-64 Linux with Nix flakes enabled, run the offline exercise.
+
+```sh
+nix run github:undefine-org/stellar/v0.1.0#stellar -- tour
+```
+
+See the [release notes](CHANGELOG.md) and [real VM trials](research/2612-fleet-trials.md).
 
 ## Try the Linux core
 
@@ -52,7 +61,7 @@ Use `stellar jobs run ID` for active jobs without an external source.
 - [Dependencies](DEPENDENCIES.md) lists package boundaries and builder setup.
 - [Contributing](CONTRIBUTING.md) explains how to test and package a change.
 
-This is a single-host release candidate. The desktop and ECVM adapters are
+Stellar 0.1.0 uses a single scheduler per profile. The desktop and ECVM adapters are
 optional. Existing personal configurations can still import selected functions from
 `loom.mux` and `loom.mux.jobs` through compatibility modules.
 Read the [implementation plan](research/2612-stellar-plan.ec.org),

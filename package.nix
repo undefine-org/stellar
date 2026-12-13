@@ -86,6 +86,7 @@ let
         if [[ "''${STELLAR_CLEAN:-}" == 1 ]]; then export STELLAR_PROFILE=stellar-clean; fi
         if [[ $# == 0 ]]; then set -- attach; fi
         case "$1" in
+          --version|version) echo "Stellar 0.1.0"; exit 0 ;;
           tour)
             shift
             exec ${pkgs.bash}/bin/bash ${./tools/tour.sh} "$0" ${./research/2612-stellar-together.ec.org} ${./examples/tour/meeting.ec.org} "$@"

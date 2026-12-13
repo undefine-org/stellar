@@ -2,8 +2,9 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
-book = Path(__file__).resolve().parents[1] / "research/2612-stellar-together.html"
+book = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "research/2612-stellar-together.html"
 checks = """
 <script>
 const check=(expect)=>{if(!get('report').textContent.includes(expect)) throw Error(expect)};

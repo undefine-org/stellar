@@ -321,3 +321,19 @@ For the design sequence see [[file:2612-stellar-plan.ec.org][the implementation 
 identity and recovery see [[file:2612-the-life-of-a-run.ec.org][The life of a run]]. For the current build and the
 difference between available features and proposed ones, start with
 [[file:../README.md][the project guide]].
+
+* Field notes from the first release
+
+One hundred guests held their places at once on a four-CPU builder.
+Two groups of fifty reached the same waiting point. We sent another
+command to each group before letting them go. The builder returned to
+its original task count.
+
+In a separate exercise we completed five hundred checks, twenty at a
+time. The middle guest took 390 milliseconds to become ready. About one
+in twenty took longer than ten seconds. If a person is waiting at the
+door, that slow group matters. Averages alone would hide their experience.
+
+These were small programs in real guests. They checked a file and
+returned a number. They did not read hundreds of repositories or wait for
+a language model. See the [[https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md][measurements and instructions]] to repeat the trials.

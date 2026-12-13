@@ -153,3 +153,16 @@ MAX_LIVE and its trusted grant. This is a scheduler limit. A builder may
 have fewer slots. The scheduler serves the least recently started job
 first, orders its queue by priority and age, and gives other eligible
 jobs a turn before starting a second attempt for that job.
+
+## Inspecting and changing permissions
+
+`stellar jobs settings` returns the current agenda revision and the available
+access modes for each job. `stellar jobs permissions ID MODE REVISION` updates
+an explicit ALLOW field. Supported modes are draft, comments, suggestions,
+fixes and review-and-fixes. The daemon rejects any selection that exceeds
+the trusted grant. Use `stellar jobs inspect RUN_ID` to see events and the
+report. These commands use the local owner socket.
+
+A trusted grant may set `:report-template` to a string containing the
+report skeleton. Read it in init with `ec.io.fs/read` from a fixed path
+owned by the operator. The shared agenda cannot choose a host file.

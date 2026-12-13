@@ -62,7 +62,15 @@ module. Init and imported namespaces run with your account's privileges.
 The example above grants no jobs permission to execute.
 See [JOBS.md](JOBS.md) for scoped grants and the trusted local option.
 
-Open Alt+x and choose `job-settings`. Press n to append a paused example.
+With a running daemon and an installed agenda, type `stellar settings` in
+another terminal. Choose **n** to create a named, paused example. Use **l**
+to set a limit, **a** to choose from the access modes permitted by your
+trusted init and **h** to read previous reports and events. A job needs
+explicit MAX_LIVE and ALLOW fields to edit those properties. Enabling a job
+or selecting a write permission prompts for confirmation. Press **q** to
+leave. Saving a change checks the revision you saw before writing.
+
+In the attached workspace, open Alt+x and choose `job-settings`. Press n to append a paused example.
 Its schedule starts in 2099. Review its properties and source before enabling
 it. The example needs a trusted local agenda to run. Use j/k to change jobs, p/e to pause or
 enable, +/- to edit an explicit MAX_LIVE property and d to clear an explicit
