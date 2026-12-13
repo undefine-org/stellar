@@ -1,0 +1,102 @@
+[
+  {
+    "checks": [
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The first report finds six missing seats.",
+        "step": 2,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "agent",
+        "evidence": null,
+        "msg": "One edit changes the seating plan.",
+        "step": 5,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The original report is still available.",
+        "step": 8,
+        "verdict": "witnessed"
+      }
+    ],
+    "edit": "- :SEATS: 24\n  + :SEATS: 36",
+    "reports": {
+      "original": "24 seats available. Short by 6.",
+      "revised": "36 seats available. Everyone fits with 6 to spare."
+    },
+    "route": "room"
+  },
+  {
+    "checks": [
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The first report finds six missing seats.",
+        "step": 2,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "agent",
+        "evidence": null,
+        "msg": "One edit changes the seating plan.",
+        "step": 5,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The original report is still available.",
+        "step": 8,
+        "verdict": "witnessed"
+      }
+    ],
+    "edit": "- :GROUPS: 1\n  + :GROUPS: 2",
+    "reports": {
+      "original": "24 seats available. Short by 6.",
+      "revised": "24 seats available. Everyone fits with 9 to spare."
+    },
+    "route": "groups"
+  },
+  {
+    "checks": [
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "A different process took over.",
+        "step": 4,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The same shell is still running.",
+        "step": 5,
+        "verdict": "witnessed"
+      },
+      {
+        "actor": "you",
+        "evidence": null,
+        "msg": "The saved report has identical contents.",
+        "step": 6,
+        "verdict": "witnessed"
+      }
+    ],
+    "route": "handoff",
+    "snapshots": [
+      {
+        "report": "0fc42f9db1f4001d5b6966b4c9479108e867056ff3d1a19263b8c73eabaaa8d8",
+        "service": 3700,
+        "shell": 4241
+      },
+      {
+        "report": "0fc42f9db1f4001d5b6966b4c9479108e867056ff3d1a19263b8c73eabaaa8d8",
+        "service": 4279,
+        "shell": 4241
+      }
+    ]
+  }
+]
