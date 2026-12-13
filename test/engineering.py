@@ -69,6 +69,7 @@ def exercise(binary):
                 until((home/'owner.sock').is_socket)
                 time.sleep(.4)
                 assert run(check,'AGAIN')==(pid,'0')
+                assert call('prism','board')['attention']['tab']==sessions['Whitespace']['id']
                 print('PASS red → green, parallel Git review, failure triage, same shell after handoff')
             except BaseException:
                 second.terminate()

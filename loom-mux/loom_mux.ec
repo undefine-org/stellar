@@ -9591,7 +9591,7 @@ mv -f \"$file.tmp\" \"$file\""
                                                     (let [vp (when screens? (try (ec.vt/render-viewport (:vt-id p) 1 1 true) (catch _ nil)))]
                                                       {:id (:id p) :pid (:pid p) :task_id (:task-id p) :cmd (:cmd p) :args (:args p)
                                                        :cwd (:cwd p) :harness (:harness p) :project (:project p)
-                                                       :title (:title p) :state (:state p)
+                                                       :title (:title p) :state (:state p) :exit (:exit p)
                                                        :alt_screen (boolean (:alt-screen p))
                                                        :mouse_tracking (boolean (:mouse-tracking p))
                                                        :rows (:rows (:rect p)) :cols (:cols (:rect p))
@@ -9719,7 +9719,7 @@ mv -f \"$file.tmp\" \"$file\""
                                :harness (or (get p "harness") "shell")
                                :project (or (get p "project") "")
                                :title (or (get p "title") "")
-                               :state (or (get p "state") "idle")
+                               :state (or (get p "state") "idle") :exit (get p "exit")
                                :alt-screen (boolean (get p "alt_screen"))
                                :mouse-tracking (boolean (get p "mouse_tracking"))
                                :rect {:top 2 :left 1 :rows r :cols c}}))
