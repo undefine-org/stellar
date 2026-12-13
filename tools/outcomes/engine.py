@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import subprocess as sp
 import time
+import tempfile
 
 from execution import completion, draft, guest
 from project import collect, digest, discover, head, require, root_of, safe, signature
@@ -32,11 +33,33 @@ def db():
     try:
         conn.execute('CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT, at INTEGER, reason TEXT, body TEXT)')
         conn.execute('CREATE INDEX IF NOT EXISTS by_id ON events(id,seq)')
+        before = conn.total_changes
         with conn:
             conn.execute('BEGIN IMMEDIATE')
             yield conn
+        if conn.total_changes!=before:
+            mobile_snapshot(conn)
     finally:
         conn.close()
+
+
+def mobile_snapshot(c):
+    # Summary only. An authenticated owner must also opt in per project.
+    with (home()/'mobile.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        cards=[]
+        for r in rows(c):
+            if r.get('mobile'):
+                card={k:r[k] for k in ('id','project','root','version','goal','state','time','head','workflow','answer')}
+                card.update(question=r['question'] if r['state']=='decision' else None,
+                            tasks=[dict(name=k,state=t['state'],exit=(t.get('receipt') or {}).get('exit'))
+                                   for k,t in r['tasks'].items()])
+                cards.append(card)
+            if len(cards)>=30:
+                break
+        with tempfile.NamedTemporaryFile(dir=home(),delete=False) as f:
+            f.write(json.dumps(cards).encode())
+        os.replace(f.name,home()/'mobile.json')
 
 
 def append(c,row,reason):
@@ -81,7 +104,9 @@ def policy(root,workflow,registry):
     builder = os.getenv('STELLAR_ECVM_HOST','')
     release = os.getenv('ECVM_BUILD_RELEASE','')
     require(builder and release,'Set STELLAR_ECVM_HOST and ECVM_BUILD_RELEASE in the launcher.')
-    return key,w,limit,digest([key,w,limit,builder,release,os.getenv('STELLAR_MODEL_URL'),os.getenv('DEEPSEEK_BASE_URL')])
+    require(not w.get('model') or (os.getenv('STELLAR_MODEL_URL') or os.getenv('DEEPSEEK_BASE_URL')),
+            'Configure a trusted model gateway or choose a deterministic workflow.')
+    return key,w,limit,digest([key,w,limit,builder,release,os.getenv('STELLAR_MODEL_URL'),os.getenv('DEEPSEEK_BASE_URL'),os.getenv('LOOMUX_HARNESS_MODEL')])
 
 
 def freeze(row,registry=None):
@@ -119,7 +144,7 @@ def plan(directory,goal,workflow=None,include=(),parent=None):
                goal=goal,parent=parent,head=info['head'],tree=signature(files),include=list(include),
                omitted=[f for f in info['changes'] if f not in include],inputs=sorted(files),
                edit=w['edit'],grant=grant,limit=limit,seconds=w.get('seconds',900),
-               commands=[w['check'],w['control']],packages=w['packages'],model=model,
+               commands=[w['check'],w['control']],packages=w['packages'],model=model,mobile=registry[project].get('mobile') is True,
                question=w.get('question'),choices=list(choices),answer=None,
                builder=os.environ['STELLAR_ECVM_HOST'],release=os.environ['ECVM_BUILD_RELEASE'],
                state='planned',tasks={k:dict(needs=v,state='waiting') for k,v in GRAPH.items()})
@@ -188,6 +213,10 @@ def change(uid,version,action,value=None):
 
 def execute(row,name):
     files,w = freeze(row)
+    with db() as c:
+        active = read(c,row['id'])
+        require(active['state'] in ('running','paused') and time.time()<active['deadline'] and
+                active['tasks'][name].get('lease')==row['tasks'][name]['lease'],'Lease withdrawn.')
     tasks = row['tasks']
     if name=='draft':
         edits = w.get('edits')
@@ -237,7 +266,8 @@ def settle(uid,name,lease,future):
         outcome,error='stale',str(exc)[:500]
     if outcome=='done' and name=='baseline':
         if receipt['exit']==0:
-            outcome='resolved'
+            outcome='done'
+            # Wait for the independent control before declaring it resolved.
         elif w['failure'] not in receipt['output']:
             outcome,error='failed','The baseline failed for a different reason.'
     elif outcome=='done' and name in ('control','verify') and receipt['exit']!=0:
@@ -254,6 +284,8 @@ def settle(uid,name,lease,future):
             append(c,row,'Late result discarded')
             return
         task.update(state=outcome,receipt=receipt,error=error)
+        if all(row['tasks'][t]['state']=='done' for t in ('baseline','control')) and row['tasks']['baseline']['receipt']['exit']==0:
+            row['state']='resolved'
         if outcome!='done':
             row['state']=outcome
         advance(row)
@@ -269,7 +301,7 @@ def work(capacity=4):
             return
         with db() as c:
             for row in rows(c):
-                if row['state'] in ACTIVE and any(t['state']=='running' for t in row['tasks'].values()):
+                if row['state'] in ('running','paused','queued') and any(t['state']=='running' for t in row['tasks'].values()):
                     row['state']='uncertain'
                     append(c,row,'Lost worker. Inspect guest leases before reconciliation.')
         running = {}
@@ -278,7 +310,7 @@ def work(capacity=4):
             while True:
                 for future in list(running):
                     if future.done():
-                        settle(*running.pop(future),future)
+                        settle(*running.pop(future)[:3],future)
                 launched=False
                 with db() as c:
                     for row in sorted(rows(c),key=lambda r:(last.get(r['root'],0),r['time'])):
@@ -290,7 +322,7 @@ def work(capacity=4):
                             row['state']='expired'
                             append(c,row,'Budget expired')
                             continue
-                        if sum(v[0]==row['id'] for v in running.values())>=row['limit']:
+                        if sum(v[3]==row['root'] for v in running.values())>=row['limit']:
                             continue
                         tasks=row['tasks']
                         for name,t in tasks.items():
@@ -299,7 +331,7 @@ def work(capacity=4):
                                 row['state']='running'
                                 append(c,row,'Leased '+name)
                                 last[row['root']]=time.monotonic()
-                                running[pool.submit(execute,row,name)]=(row['id'],name,t['lease'])
+                                running[pool.submit(execute,row,name)]=(row['id'],name,t['lease'],row['root'])
                                 launched=True
                                 break
                 if not launched:

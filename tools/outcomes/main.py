@@ -25,7 +25,7 @@ def start_worker():
 def main():
     p=argparse.ArgumentParser(prog='stellar outcome')
     sub=p.add_subparsers(dest='cmd',required=True)
-    for op in ('project','list','work','today'):
+    for op in ('project','list','work','today','tick'):
         sub.add_parser(op)
     create=sub.add_parser('plan')
     create.add_argument('goal')
@@ -43,6 +43,11 @@ def main():
             cmd.add_argument('value')
     args=p.parse_args()
     op=args.cmd
+    if op=='tick':
+        from schedule import tick
+        tick()
+        work(int(os.getenv('STELLAR_CAPACITY','4')))
+        return {}
     if op=='work':
         work(int(os.getenv('STELLAR_CAPACITY','4')))
         return {}
@@ -79,7 +84,7 @@ def main():
         path=folder/(row['id']+'.ec.org')
         with path.open('x') as f:
             f.write('* PAUSED '+ ' '.join(row['goal'].split())+'\n:PROPERTIES:\n:ID: '+row['id']+
-                    '\n:WORKFLOW: '+row['workflow']+'\n:END:\n')
+                    '\n:WORKFLOW: '+row['workflow']+'\n:MINUTES: 1440\n:END:\n')
         return dict(path=str(path))
     result=change(row['id'],args.version,op,getattr(args,'value',None))
     if result['state']=='queued':
