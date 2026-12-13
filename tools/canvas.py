@@ -137,6 +137,13 @@ def dispatch(req):
         return rpc("read-pane", target=args[0], format="plain")
     if op == "focus" and len(args) == 1:
         return rpc("focus-tab", tab=args[0])
+    if op == "rename" and len(args) == 3:
+        name = args[2].strip()
+        if not name.isprintable() or not 1 <= len(name) <= 80:
+            raise ValueError("Use a session name of 1 to 80 printable characters.")
+        return rpc("manage-session", action="rename", tab=args[0], expected=args[1], name=name)
+    if op == "close-session" and len(args) == 2:
+        return rpc("manage-session", action="close", tab=args[0], expected=args[1])
     if op == "shell" and not args:
         return rpc("new-tab", cwd=os.getcwd(), name=Path.cwd().name or "Shell", focus=False)
     if (
@@ -166,7 +173,11 @@ class Handler(BaseHTTPRequestHandler):
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # A tab can close or reload during a background refresh.
+            return
 
     def do_GET(self):
         if self.path == "/" and self.headers.get("Host") == authority:

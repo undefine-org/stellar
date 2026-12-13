@@ -49,3 +49,22 @@ nix develop --command test/check.sh "$PWD/result/bin/stellar"
 The showcase workflow installs Playwright and runs test/canvas.py against
 the same package. The field trial covers a small checkout and a single
 offline worker. Fleet throughput needs a separate measurement.
+
+* Returning to work
+
+The first gallery made someone scan a whole workspace to find one failure.
+I repeated the trial with Today as the first screen. In a disposable checkout
+I added a trailing space to the README. Today led to the exact line. I pinned
+that output and opened Diff size in Tasks to compare the two results.
+I also opened the recorded session restoration draft and read its patch.
+
+The browser test created a shell, renamed it, cancelled an attempt to end
+it and tried the old name. The daemon rejected the stale request. Confirming
+the current session ended only that shell. A separate test exercised the
+native desktop rail.
+
+On a narrow screen the keyboard could cover the session list as it opened.
+The phone view now waits for a tap in search. Canvas stacks its panels so
+a swipe reaches history without moving a desktop panel. Chromium exercised
+320, 390 and 768 pixel widths. Physical touch and screen reader testing
+remain open.

@@ -27,7 +27,7 @@ From a trusted Git checkout on x86-64 Linux with Nix flakes, run
 nix run github:undefine-org/stellar/main#stellar -- --clean canvas
 ```
 
-Choose **Review changes**. Open a failed check, pin its output and compare
+Choose **Today → Run checks**. Open a failed check, pin its output and compare
 it with another session. Ask for **focus mode**, preview the change and
 try it live. Use [Prism and the private canvas](PRISM.md) to follow your
 own tests, inspect agent reports and keep a layout. Clean mode skips
@@ -35,7 +35,7 @@ personal settings and disables saving. This feature follows v0.1.0.
 
 ## Hand a project outcome to Prism
 
-From Canvas, choose **Plan an outcome**. Inspect the exact files, commands
+Choose **Today → New outcome**. Inspect the exact files, commands
 and builder, then start independent checks. A registered workflow can pause
 for a decision, draft a change and retest it in a fresh guest. Open **Today**
 on your phone to follow opted-in projects. Publication stays disabled.

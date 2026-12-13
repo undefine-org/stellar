@@ -6145,6 +6145,7 @@ exit 0")
   []
   (mapv (fn [t]
           {:id (:id t) :name (:name t) :project (:project t)
+           :managed (boolean (:job-id t))
            :state (let [state (tab-state-summary t)]
                     (if (and (contains? #{"done" "idle"} state) (some :exit (:panes t))) "failed" state))
            :exit (some :exit (:panes t)) :summary (or (:summary t) "")})
@@ -7654,6 +7655,26 @@ mv -f \"$file.tmp\" \"$file\""
               (compose-and-send-frame! true)
               (send-json-line! fd {:ok true :tab_id (:id t) :name (:name t)}))
           (send-json-line! fd {:ok false :error (str "tab not found: " ref)}))
+        :done)
+
+      ;; Canvas selections outlive refreshes. Never fall back to a name or
+      ;; position if another client already closed the selected session.
+      (= op "manage-session")
+      (let [id (get msg "tab")
+            tab (first (filter #(= id (:id %)) (:tabs st)))
+            name (trim (str (or (get msg "name") "")))
+            action (get msg "action")]
+        (cond
+          (or (nil? tab) (= :work (:kind tab)) (:job-id tab) (not= (:name tab) (get msg "expected")))
+          (send-json-line! fd {:ok false :error "Session changed. Refresh and select it again."})
+          (= action "close")
+          (do (close-tab! id)
+              (compose-and-send-frame! true)
+              (send-json-line! fd {:ok true :closed id}))
+          (and (= action "rename") (> (count name) 0) (<= (count name) 80))
+          (let [result (rename! id name)]
+            (send-json-line! fd {:ok true :name (:name result)}))
+          :else (send-json-line! fd {:ok false :error "Invalid session action or name."}))
         :done)
 
       (= op "close-tab")

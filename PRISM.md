@@ -12,7 +12,7 @@ Build main with Nix flakes. From a trusted Git checkout with a commit, run
 nix run github:undefine-org/stellar/main#stellar -- --clean canvas
 ```
 
-Use **Review changes**. Read the three commands and open the checks.
+Use **Today → Run checks**. Read the three commands and open the checks.
 **Changes** shows the branch and files, including untracked files. **Diff
 size** and **Whitespace** compare tracked changes against HEAD. Ask
 `what failed?` or choose **Inspect session**. If everything passed, select
@@ -41,9 +41,30 @@ For everyday use omit `--clean` everywhere. This enables your init, jobs
 and optional saves. The v0.1.0 daemon predates Prism. Use the separate clean
 profile to try main while keeping an older workspace running.
 
+## Five ways to work
+
+| You want to | Start here | What happens next |
+| --- | --- | --- |
+| Catch up | **Today** | A pending decision comes first. Otherwise inspect a failed session or a report. |
+| Get a fix drafted | **Today → New outcome** | Describe the change, preview the plan and start the checks. Open the draft to inspect the patch. [Setup and scope](OUTCOMES.md) |
+| Resume a task | **Sessions** or **Tasks** | Search by project or filter by **Needs attention**. Open a session and choose **Focus in terminal** to stage it in the attached terminal. |
+| Check your edits | **Today → Run checks** | Review the three commands. Compare their output with **Pin snapshot** and **Compare with**. |
+| Arrange your workspace | **Canvas** or **Prism** | Move panels in Canvas. Preview a display change in Prism, try it live and optionally keep it. |
+
+The sidebar shows the same terminal sessions as the Loomux workbench. Use
+**☰** or **B** to toggle it. Expand a project, search or press Enter on a
+match. **+ Shell** starts a session in the current checkout. Rename a
+session or choose **End session** and confirm to close its terminals.
+Closing the dialog alone leaves them running. The Work tab and job-owned
+sessions are protected. Restart with an updated daemon before using the
+new management controls.
+
+On a phone, use the bottom tabs. **☰** opens the session list. Canvas
+stacks panels for scrolling and preserves your desktop layout.
+
 ## Find the decision
 
-- **Ctrl+K** or **⌘K** searches session names, projects, jobs and the last
+- **Ctrl+K** or **⌘K** searches outcomes, session names, projects, jobs and the last
   30 runs. Enter opens the first match. Try `find failed` in Prism.
 - **Catch me up** opens a waiting, stuck or failed session, then falls back
   to a run needing review. Exit badges use OSC 133 command markers. Ordinary
@@ -54,7 +75,7 @@ profile to try main while keeping an older workspace running.
 - Drag panel titles or focus them and use arrow keys. Resize from the corner.
   Drag the background to pan, scroll over it to zoom, press F to fit and /
   to ask. **Arrange** resets positions. **Save layout** writes panel bounds
-  separately from preferences. On phones switch between Prism and Canvas.
+  separately from preferences.
 
 ## Try a change
 
