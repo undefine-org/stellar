@@ -7164,7 +7164,7 @@ exit 0")
 (def *config-defaults* (atom nil))
 (defn- managed-settings []
   [*commands* *hooks* *detectors* *keymap* *work-views* *work-cards* *watchdogs*
-   *prompts* *custom-projects* *providers* *mobile-source* *triage-order* harness/*model*
+   *prompts* *custom-projects* prism/projects *providers* *mobile-source* *triage-order* harness/*model*
    stellar.core.jobs/*sources* stellar.core.jobs/*agents* stellar.core.jobs/*publishers*
    stellar.core.jobs/*policies* stellar.core.jobs/*trusted-local* stellar.core.jobs/*agenda-file*])
 
@@ -7481,7 +7481,9 @@ mv -f \"$file.tmp\" \"$file\""
 
       (= op "prism")
       (let [args (get msg "args")
-            reply (if (= "board" (first args))
+            reply (cond
+                    (= "projects" (first args)) {:ok true :projects @prism/projects}
+                    (= "board" (first args))
                     (let [tabs (tabs-summary)
                           runs (vec (take 30 (:runs (stellar.core.jobs/job-command ["runs"]))))]
                       (assoc (prism-command! ["show"]) :tabs tabs
@@ -7491,7 +7493,7 @@ mv -f \"$file.tmp\" \"$file\""
                              :attention (harness/attention tabs runs)
                              :jobs (:jobs (stellar.core.jobs/job-command ["settings"]))
                              :runs runs))
-                    (prism-command! args))]
+                    :else (prism-command! args))]
         (send-json-line! fd reply)
         :done)
 

@@ -4,6 +4,7 @@
             [ec.data.history :as image]
             [ec.dev.live.repl.core :as repl]))
 
+(def projects (atom {}))
 (defonce journal (atom nil))
 (def fields [:theme :rail :projects :sessions])
 (def choices {:theme #{"dark" "light"}
