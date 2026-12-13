@@ -40,6 +40,7 @@
                    (and recent (or session (not project))) (assoc :sessions :created)
                    (has #"oldest|opened") (assoc :sessions :opened)
                    (and project (has #"name|alphabet")) (assoc :projects :name))]
+    (when (and (has #"\blight\b") (has #"\bdark\b")) (throw "Choose one theme, light or dark."))
     (when (or (has #"\b(not|never|don.t|without)\b") (empty? proposal)) (throw help-text))
     (validate proposal)))
 
@@ -144,7 +145,7 @@ mv -T -- \"$tmp\" \"$file\""
 
 (defn snapshot []
   (let [j @journal]
-    {:ok true :ticket (ticket) :tx (revision) :live (live) :pending (:pending j)
+    {:ok true :ticket (ticket) :tx (revision) :live (live) :code (form (live)) :pending (:pending j)
      :saved (:stored j) :path (:path j) :warning (:warning j) :undo (boolean (seq (:undo j)))
      :history (vec (take 32 (reverse (:events j))))}))
 

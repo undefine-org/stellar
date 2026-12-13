@@ -453,12 +453,13 @@
 
 ;; Prism uses typed plans. A completion proposes data, never shell commands.
 (defn attention [tabs runs]
-  (let [waiting (filterv #(contains? #{"blocked" "stuck"} (:state %)) tabs)
+  (let [waiting (filterv #(contains? #{ "blocked" "stuck" "failed"} (:state %)) tabs)
         failed (filterv #(contains? #{"FAILED" "REVIEW" "UNCERTAIN"} (:state %)) runs)
         active (count (filter #(= "working" (:state %)) tabs))
         first-run (first failed)
         first-tab (first waiting)]
-    {:summary (cond first-tab (str (:name first-tab) " needs you. " (count waiting) " waiting.")
+    {:summary (cond (= "failed" (:state first-tab)) (str (:name first-tab) " exited with " (:exit first-tab) ". Open the output to see why.")
+                    first-tab (str (:name first-tab) " needs you. " (count waiting) " waiting.")
                     first-run (str (count failed) " runs need review. Start with " (or (:title first-run) (:job first-run)) ".")
                     (pos? active) (str active " sessions working. Nothing is waiting for input.")
                     :else "No blockers reported. Review changes or start a session.")

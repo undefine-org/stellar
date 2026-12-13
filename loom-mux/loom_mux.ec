@@ -5924,8 +5924,8 @@ exit 0")
       (let [k (:kind ev)
             payload (str (:payload ev))]
         (cond
-          (= k :cmd-exec)     (assoc p :state "working")
-          (= k :cmd-done)     (assoc p :state "done")
+          (= k :cmd-exec)     (assoc p :state "working" :exit nil)
+          (= k :cmd-done)     (assoc p :state "done" :exit (second (re-find #"^D;([1-9][0-9]*)" payload)))
           (= k :prompt-start) (assoc p :state (if (= (:state p) "working") "done" "idle"))
           (= k :notify)       (assoc p :state "blocked")
           (= k :title)        (if (> (count payload) 0) (assoc p :title payload) p)
@@ -6145,7 +6145,9 @@ exit 0")
   []
   (mapv (fn [t]
           {:id (:id t) :name (:name t) :project (:project t)
-           :state (tab-state-summary t) :summary (or (:summary t) "")})
+           :state (let [state (tab-state-summary t)]
+                    (if (and (contains? #{"done" "idle"} state) (some :exit (:panes t))) "failed" state))
+           :exit (some :exit (:panes t)) :summary (or (:summary t) "")})
         (:tabs @*state*)))
 
 (defn notify!

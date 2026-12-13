@@ -18,4 +18,4 @@ for scenario in boot osc two-col-rail; do test/run-scenario.sh "$scenario"; done
 python3 -m unittest discover -s test -p 'test_*.py'
 python3 test/test_desktop_rail.py
 python3 test/test_loom_mux.py
-if [[ $# -gt 0 ]]; then python3 test/prism.py "$1"; python3 test/release.py "$1"; bash test/tour.sh "$1"; fi
+if [[ $# -gt 0 ]]; then python3 test/prism.py "$1"; python3 test/engineering.py "$1"; python3 test/release.py "$1"; bash test/tour.sh "$1"; fi
