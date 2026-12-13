@@ -61,6 +61,13 @@ def dispatch(req):
     args=req.get('args',[])
     if not isinstance(args,list) or not all(isinstance(v,str) and 0<len(v)<=8192 and '\x00' not in v for v in args):
         raise ValueError('Invalid arguments.')
+    if op=='outcome' and args and args[0] in {
+            'today','project','plan','show','history','start','stop','pause','resume','answer','branch','promote'}:
+        cmd=[options.binary,'outcome',*args]
+        result=subprocess.run(cmd,capture_output=True,text=True,timeout=45)
+        if not result.stdout:
+            raise ValueError('Unable to use this outcome. Check your project and refresh.')
+        return json.loads(result.stdout)
     if op=='layout':
         return dict(ok=True,layout=layout(req.get('value'),req.get('revision')))
     if op=='board':
