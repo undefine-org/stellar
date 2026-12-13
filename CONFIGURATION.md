@@ -110,3 +110,26 @@ for a trusted local gateway. Keep plaintext credentials off remote networks.
 Legacy DeepSeek environment settings are also recognized. Agent programs use
 their own authentication. `stellar --clean` skips user init and uses a separate
 session. It still runs as your account.
+
+## Live preferences
+
+[Prism](PRISM.md) can preview a change without evaluating generated code.
+In the live REPL (Ctrl+g then :), apply a partial map directly.
+
+```clojure
+(stellar.core/tune! {:theme "light" :rail 32 :sessions :urgency})
+```
+
+The public namespace also exposes `stellar.workspace/tune!` and
+`stellar.workspace/at` (transaction and Unix milliseconds). Theme accepts
+`"light"` or `"dark"`. Rail accepts 18 through 80 columns or `:auto`.
+Projects accept `:created`, `:name` or `:urgency`. Sessions accept
+`:created`, `:opened` or `:urgency`.
+
+**Keep on startup** creates `prism/preferences.ec.org` beside init.
+It contains an ordinary `prism.preferences` namespace and a literal
+`settings` map. Stellar reads its managed format after init on startup
+and reload. It refuses unexpected contents and conflicting saves. Move
+the file aside and reload init to return control to init. Keep handwritten
+functions in init. A custom sort function locks that control and disables
+preference saving. **Save layout** writes `prism/canvas.json` separately.

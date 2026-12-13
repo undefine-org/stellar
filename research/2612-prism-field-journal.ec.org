@@ -1,0 +1,51 @@
+#+title: Taking a failing check through Stellar
+#+date: 2026-12-13
+
+* The test bench
+
+I used a packaged Linux build, a disposable home, a separate Unix
+socket and a new Git repository. No workstation jobs or credentials
+were needed. The experiment asks whether I can reproduce a defect,
+fix it, check the change and resume in the same shell.
+
+* First pass — make failure visible
+
+The local parser took “light or dark theme” as a request for dark.
+I added an assertion that it should refuse to choose. The regression
+fixture reconstructs the earlier parser by removing the ambiguity guard.
+It commits that version, runs Enchant in a Stellar terminal, verifies the
+assertion failure, applies the patch through the terminal and reruns it.
+
+I deliberately introduced trailing whitespace. All three Git checks
+finished. A finished command could previously look successful even when
+its exit status said otherwise. I kept the nonzero status from OSC 133
+and routed Prism to the failing session. The test reads all three panes,
+fixes the file and runs git diff --check. A second daemon receives four
+sessions. The original shell PID and the passing regression survive.
+
+* Second pass — follow the evidence
+
+The first browser test selected Whitespace. The canvas still highlighted
+Work. The daemon hosts a session inside Work, so highlighting the outer
+tab lost the selection. The board now reports the staged session.
+I also made a reload recover the private connection within the tab and
+made editing either history coordinate invalidate the previous comparison.
+
+The next run opened an offline worker's completed report, pinned it,
+compared it with terminal output and focused the failed check. Chromium
+also exercised keyboard search, mouse movement, layout persistence,
+display preview, save, undo, temporal inspection and a narrow viewport.
+A loopback model supplied advice, a valid change and a forbidden key.
+The private terminal marker stayed out of the requests. These observations
+test the harness contract. They say nothing about a model's reasoning quality.
+
+* Repeat
+
+#+begin_src sh
+nix build .#stellar
+nix develop --command test/check.sh "$PWD/result/bin/stellar"
+#+end_src
+
+The showcase workflow installs Playwright and runs test/canvas.py against
+the same package. The field trial covers a small checkout and a single
+offline worker. Fleet throughput needs a separate measurement.

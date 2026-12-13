@@ -19,6 +19,20 @@ Enchant daemon owns the terminal sessions, an Org agenda and the history of
 each run. Use the Work tab to see what needs attention. Optional ECVM reviews
 let an agent edit and test a pull request in an offline guest and return a draft.
 
+## Open Prism on main
+
+From a trusted Git checkout on x86-64 Linux with Nix flakes, run
+
+```sh
+nix run github:undefine-org/stellar/main#stellar -- --clean canvas
+```
+
+Choose **Review changes**. Open a failed check, pin its output and compare
+it with another session. Ask for **focus mode**, preview the change and
+try it live. Use [Prism and the private canvas](PRISM.md) to follow your
+own tests, inspect agent reports and keep a layout. Clean mode skips
+personal settings and disables saving. This feature follows v0.1.0.
+
 ## Try it without a checkout
 
 On x86-64 Linux with Nix flakes enabled, open a clean workspace.

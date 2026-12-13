@@ -1,0 +1,94 @@
+#+title: Which window needs me?
+#+subtitle: Stellar, the programmable environment in which people and agents work together
+#+date: 2026-12-13
+
+* Back from lunch
+
+You left a test running. A colleague asked an agent to review the change.
+You come back to a red test and a report saying everything passed.
+Which result would you trust?
+
+Open =stellar canvas= in the project. Select the test. Pin its output.
+Open the report and compare. Look for the revision each checked, the
+command and the failing line. If neither recorded a revision, you still
+lack the evidence to say they disagree. Run the check again on a known
+revision. The person making the decision can see what is missing.
+
+A session is a terminal you can return to. A job is an instruction
+that can produce many runs. A report records one run. Pinning freezes
+the visible text so a running command cannot change one side of your
+comparison while you read the other.
+
+* One minute with your own work
+
+In a trusted Git project with at least one commit, use a main build of
+Stellar. You can start without an account or a model.
+
+#+begin_src sh
+stellar --clean canvas
+#+end_src
+
+Review changes. Choose the session listing changed files. Pin it.
+Compare it with Diff size. Can you spot a file in only one list?
+A newly created, untracked file appears in status. A comparison of
+tracked files against the last commit leaves it out. An agent reporting
+only the size of a patch could miss a new test.
+
+Ask for =focus mode=. Read the proposed change. Try it and undo it.
+The terminal sidebar and ordering are part of the environment you can
+program. Save preferences separately when using your regular profile.
+
+* Why two clocks?
+
+At ten past nine you see a proposal. At twenty past you adopt it.
+Later you want to know what was running at ten past. You also want
+to know whether you had seen the proposal by then.
+
+A transaction number limits which observations a question may use.
+An effective time chooses the moment those observations describe.
+Use the two sliders in your head independently. Here the hours and
+minutes are small integers so the whole example fits on a page.
+The running system uses Unix milliseconds.
+
+#+begin_src ec
+(ns prism.study
+  (:require [ec.data.history :as history]))
+
+(def morning
+  (history/transact (history/new-image) [[:add :desk :rail 40]] [900 1000]))
+(def offered
+  (history/transact (:image morning) [[:add :desk :proposal 22]] [910 1000]))
+(def accepted
+  (history/transact (:image offered)
+    [[:retract :desk :proposal] [:add :desk :rail 22]] [920 1000]))
+
+(defn desk [known when-effective]
+  (:desk (history/world-at (:image accepted) (:tx-id known) when-effective)))
+
+(assert (= {:rail 40 :proposal 22} (desk accepted 910)))
+(assert (= {:rail 40 :proposal 22} (desk offered 925)))
+(assert (= {:rail 22} (desk accepted 925)))
+(println "At 09:25 the sidebar is 22 columns. The earlier view still shows the offer.")
+#+end_src
+
+Run =enchant-native run research/2612-prism.ec.org= in the development
+shell. Change one time in the assertions. Which answer changes?
+
+* A small boundary around a powerful machine
+
+The Enchant agent harness supplies completion transport. The Stellar
+adapter owns prompts and provider selection. A model may return a patch.
+Only four display fields enter the validator. An in-memory transaction
+on a branch constructs the candidate. A ticket binds acceptance to one
+daemon and revision. Competing edits invalidate it. An accepted change
+and an undo both add observations. Each keeps earlier answers available.
+
+The running REPL supplies documentation and accepts the same map through
+=stellar.core/tune!=. A separate generated namespace can hold preferences
+across starts. Saving asks a different question from trying. Should this
+also be true tomorrow?
+
+A display revision says nothing about which Git commit a worker tested.
+The session, report and repository remain separate sources of evidence.
+A useful next experiment would record commit and dirty-tree identity
+beside each check, then flag comparisons that cannot support a conclusion.

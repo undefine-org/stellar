@@ -54,3 +54,18 @@ use the user manager. Use a disposable login for those.
 For the mobile browser test, install Playwright in a temporary directory
 and run `node test/mobile.cjs` with that directory's node_modules on
 NODE_PATH and Chromium on PATH. The page uses local fixtures.
+
+## Exercise the private canvas
+
+The main suite runs the executable [history study](research/2612-prism.ec.org)
+and [engineering regression](test/engineering.py). To drive Chromium after
+building, run the following with Node and Chromium on PATH.
+
+```sh
+ui=$(mktemp -d)
+npm install --prefix "$ui" --ignore-scripts --no-audit --no-fund playwright@1.66.0
+NODE_PATH="$ui/node_modules" CHROME="$(command -v chromium)" python3 test/canvas.py "$PWD/result/bin/stellar"
+```
+
+The browser fixture creates a temporary home, Git repository, job agenda
+and local model stub. Never upload private workspace URLs or terminal traces.

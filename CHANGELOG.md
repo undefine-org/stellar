@@ -1,3 +1,13 @@
+# Unreleased
+
+- Open the private canvas with `stellar canvas`. [Prism](PRISM.md) finds
+  work, runs parallel Git checks, compares snapshots and previews live changes.
+- Track named commands with `stellar prism check NAME -- PROGRAM ARGS`.
+- Query display history by revision and effective time. Keep preferences
+  and panel layout independently.
+- Stellar’s original code now uses EPL-2.0. Earlier releases retain their
+  published licenses.
+
 # Stellar 0.1.0
 
 13 December 2026 · x86-64 Linux · AGPL-3.0-only
