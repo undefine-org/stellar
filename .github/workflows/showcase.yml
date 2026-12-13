@@ -9,15 +9,21 @@ permissions:
 
 jobs:
   scenario:
-    name: Replay real jobs and a live handoff
+    name: Verify the release desk and session handoff
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reproduce the six VM reports from the published sources
+        run: |
+          curl -fsSL --retry 3 https://github.com/undefine-org/stellar/releases/download/v0.1.0/stellar-11b7d5f8917d.tar.gz -o "$RUNNER_TEMP/v0.1.0.tar.gz"
+          python3 examples/release-desk/check.py "$RUNNER_TEMP/v0.1.0.tar.gz"
       - uses: cachix/install-nix-action@v31
       - name: Build Stellar
         run: nix build .#stellar
-      - name: Run the workers, transfer a live shell and check Scenario witnesses
+      - name: Check Enchant Scenario witnesses and transfer a live shell
         run: nix develop --command python3 tools/site.py dist/site
       - name: Exercise Enchant UI at five viewport widths
         run: |

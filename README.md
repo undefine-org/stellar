@@ -2,9 +2,12 @@
 
 **The programmable environment in which people and agents work together.**
 
-Try the [interactive demo](https://undefine-org.github.io/stellar/), open [A seat for everyone](https://undefine-org.github.io/stellar/journal.html), read the [executable book](research/2612-stellar-together.ec.org) or run
-`nix run .#stellar -- tour` from the checkout. Decide how to seat thirty
-people in a room with twenty-four chairs. The book itself runs the helper.
+Try the [release audit](https://undefine-org.github.io/stellar/#code),
+[inspect 500 guest launches](https://undefine-org.github.io/stellar/#fleet),
+[edit the team update](https://undefine-org.github.io/stellar/#team) or
+[compare local photos](https://undefine-org.github.io/stellar/#personal).
+The [journal](https://undefine-org.github.io/stellar/journal.html) also
+has a standalone [executable exercise](research/2612-stellar-together.ec.org).
 
 Stellar keeps terminals and agent jobs running after you disconnect. A local
 Enchant daemon owns the terminal sessions, an Org agenda and the history of
@@ -13,10 +16,10 @@ let an agent edit and test a pull request in an offline guest and return a draft
 
 ## Try it without a checkout
 
-On x86-64 Linux with Nix flakes enabled, run the offline exercise.
+On x86-64 Linux with Nix flakes enabled, open a clean workspace.
 
 ```sh
-nix run github:undefine-org/stellar/v0.1.0#stellar -- tour
+nix run github:undefine-org/stellar/v0.1.0#stellar -- --clean attach
 ```
 
 See the [release notes](CHANGELOG.md) and [real VM trials](research/2612-fleet-trials.md).
@@ -82,7 +85,27 @@ nix develop --command python3 tools/site.py dist/site
 ```
 
 Open `dist/site/index.html`. The [showcase workflow](.github/workflows/showcase.yml)
-uses Enchant Scenario to check the first and revised seating reports. It
-also transfers a live shell between Stellar processes and compares the shell
-ID and report digest. The job exercises both demos in Chromium and saves
-the site, `scenario.json` and screenshots as a workflow artifact.
+checks the [six recorded VM reports](examples/release-desk/run.json)
+against the pinned 0.1.0 release. It transfers a live shell and verifies
+the session and report with Enchant Scenario. Chromium exercises the four
+workflows at five sizes, including duplicate detection on real screenshots.
+The site, evidence and screenshots are downloadable workflow artifacts.
+
+To reproduce the [release audit](examples/release-desk), fetch the public
+tags and run the following commands from a full Git checkout.
+
+```sh
+mkdir -p dist
+gh release download v0.1.0 -p '*.tar.gz' -D dist
+python3 examples/release-desk/check.py dist/stellar-11b7d5f8917d.tar.gz
+```
+
+The original six ECVM guests used the same worker code. To record again,
+set the private builder variables in [the fleet trials](research/2612-fleet-trials.md)
+and run `examples/release-desk/record.sh`. The three-second hold lets the
+recorder witness overlapping guest tasks. The recorded times include the
+hold. The guest markers are checked before the machines are released.
+
+The 500 launches and 100-way barrier are independent, earlier measurements.
+The photo tool runs three browser workers locally. The examples use
+deterministic programs and require no model keys.

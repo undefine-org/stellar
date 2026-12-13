@@ -1,28 +1,46 @@
-#+title: Stellar • A working constellation
+#+title: Stellar • A workspace for people and agents
 
-* One decision, three skies
+* Real work, recorded and local
 
-The build runs both branches of =stellar tour= in isolated workspaces.
-Scenario compares each revised report with the first and checks the history.
-The browser replays these results. The thirty lights keep their
-identities as they move. No daemon, model or credentials run on this page.
-Build with =nix build .#stellar= then =nix develop --command python3 tools/site.py dist/site=.
-With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/site.cjs=.
+Six ECVM workers independently inspected Stellar 0.1.0. The run, the
+500-guest trial and the 100-way barrier are separate observations.
+The personal file inspector runs browser workers on the visitor's device.
 
 #+begin_src enchant
 (ns stellar.showcase
   (:require [scenario :as s]
-            [clojure.string :as str]
-            [ui.patterns.activity.beat :as beat]
+            [ui.render.web :as web]
             [scene.geometry :as geometry]
-            [scene.camera :as camera]
-            [ui.design.motion :as motion]
-            [ui.render.web :as web]))
+            [clojure.string :as str]))
 
-(defn reports [output]
-  (let [lines (mapv str/trim (str/split-lines output))]
-    (filterv (fn [s] (str/includes? s "seats available.")) lines)))
+(def fleet (ec.data.codec.json/decode (ec.io.fs/read "examples/release-desk/run.json")))
+(def workers (get fleet "workers"))
+(defn result [i key] (get (get (nth workers i) "result") key))
+(defn read-rows [path]
+  (mapv ec.data.codec.json/decode (str/split-lines (ec.io.fs/read path))))
+(def batches (read-rows "examples/release-desk/batches.jsonl"))
+(def barrier (read-rows "examples/release-desk/barrier.jsonl"))
+(def metrics (vec (mapcat #(get % "ready_ms") batches)))
 
+(def story
+  (s/scenario "Release review" {:you {} :code {} :operations {} :team {}}
+    [(s/sees :you (fn [f _] (= 6 (get f "concurrent") (get f "released")))
+             "All six virtual machines overlapped and were released.")
+     (s/sees :code (fn [_ _] (and (= 4 (count (result 0 "tests"))) (= 150 (result 1 "files"))))
+             "Four offline pairing tests passed and all 150 file hashes matched.")
+     (s/sees :code (fn [_ _] (= 8 (count (result 2 "broken"))))
+             "Eight screenshot links failed in the tagged source.")
+     (s/sees :team (fn [_ _] (and (= 22 (result 3 "files")) (= 11 (result 4 "passed"))))
+             "The change summary and build record agree with the release.")
+     (s/sees :operations (fn [_ _] (and (= 500 (count metrics) (result 5 "total"))
+                                       (= 100 (get (last barrier) "completed"))
+                                       (= (result 5 "over10") (count (filter #(> % 10000) metrics)))))
+             "Batch counts, tail latency and simultaneous capacity are separate.")]))
+(def verdict
+  (s/run-world story {:open (fn [_] fleet)
+                      :claim! (fn [f _ claim ctx] (claim f ctx))
+                      :close! identity}))
+(when-not (:ok verdict) (throw "Unexpected release evidence"))
 (defn recording [rows]
   {:live? true
    :open (fn [_] (atom nil))
@@ -30,31 +48,6 @@ With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/s
    :observe (fn [state _ lens] (lens @state))
    :claim! (fn [state _ claim ctx] (claim @state ctx))
    :close! (fn [state] @state)})
-
-(defn replay [route output edit result]
-  (let [rows (reports output)
-        steps [(s/does :agent 0)
-               (s/sees :you (fn [row _] (= row "24 seats available. Short by 6."))
-                       "The first report finds six missing seats.")
-               (s/witness :you identity :original)
-               (s/does :you 1)
-               (s/sees :agent (fn [row _] (and (= row result) (str/includes? output edit)))
-                       "One edit changes the seating plan.")
-               (s/witness :you identity :revised)
-               (s/does :you 2)
-               (s/sees :you (fn [row ctx] (= row (:original (:witnesses ctx))))
-                       "The original report is still available.")]
-        story (s/scenario route {:you {} :agent {}} steps)
-        run (s/run-world story (recording rows))]
-    (when-not (and (= 3 (count rows)) (:ok run) (= 3 (count (:verdicts run))))
-      (throw (str "Invalid Stellar tour " route " " (:verdicts run))))
-    {:route route :edit edit :reports (:witnesses run) :checks (:verdicts run)}))
-
-(def runs
-  [(replay "room" (ec.sys/env "STELLAR_ROOM_RUN") "- :SEATS: 24\n  + :SEATS: 36"
-           "36 seats available. Everyone fits with 6 to spare.")
-   (replay "groups" (ec.sys/env "STELLAR_GROUPS_RUN") "- :GROUPS: 1\n  + :GROUPS: 2"
-           "24 seats available. Everyone fits with 9 to spare.")])
 
 (defn handoff [snapshots]
   (let [story (s/scenario "Live handoff" {:stellar {} :you {}}
@@ -77,457 +70,699 @@ With Playwright on the Node path, run =CHROME=$(command -v chromium) node test/s
       (throw "Handoff failed"))
     {:route "handoff" :snapshots snapshots :checks (:verdicts run)}))
 
-(defn message [actor text glyph]
-  (:tree (web/compile-tree (beat/beat {:glyph glyph :text text :tag actor}))))
-
-(defn plan [seats groups]
-  (let [needed (quot (+ 29 groups) groups)]
-    {:seats seats :groups groups :needed needed :spare (- seats needed)}))
-
-(defn orbit [radius inclination roll]
-  ;; Rotate the orbital plane about X, then the sky about Z.
-  (let [tilt (geometry/rotate inclination)
-        spin (geometry/rotate roll)]
-    (mapv (fn [angle]
-            (let [[u v] (geometry/point (geometry/rotate angle) [radius 0])
-                  [y z] (geometry/point tilt [v 0])
-                  [a b] (geometry/point spin [u y])]
-              [a b z]))
-          (range 0 360 3))))
-
-(defn view [id title accent line actions]
+(defn job [id role summary]
   (:tree (web/compile-tree
-    [:section {:id id}
-     [:h1 title [:br] [:em accent]]
-     [:p line]
-     (into [:div {:class "actions"}] actions)])))
+    [:button {:id id :class "job" :aria-expanded "false" :aria-controls "detail"}
+     [:span {:class "icon"}]
+     [:span {:class "work"} [:strong role] [:span {:class "summary"} summary]]
+     [:span {:class "status"} "Checking"] [:span {:class "more"} "+"]])))
 
-(def pages
-  [(view "intro" "Run agents." "Stay in control."
-         "Stellar is a workspace for you and AI agents. Give them jobs, close your terminal, and come back to the results."
-         [[:button {:id "start"} "Try a task  →"] [:button {:id "swap"} "Keep a session alive"]])
-   (view "transfer" "New service." "Same shell."
-         "Swap the program running your workspace without closing your terminal. Watch the IDs."
-         [[:button {:id "replace"} "Replace Stellar  →"] [:button {:id "home"} "Back"]])
-   (view "task" "30 guests." "24 seats."
-         "Each star is a guest. Six need seats. Pick a fix and the agent will check your new plan."
-         [[:button {:id "room"} "Room for 36"] [:button {:id "groups"} "Two groups"]])
-   (view "result" "Everyone" "fits." ""
-         [[:button {:class "install"} "Run it locally  ↗"] [:button {:id "retry"} "Go back"]])])
+(def panels
+  [[(job "tests" "Test phone pairing" (str (count (result 0 "tests")) " regression tests passed"))
+    (job "archive" "Verify the release archive" (str (result 1 "files") " files match the source"))
+    (job "docs" "Check documentation" (str (count (result 2 "broken")) " broken links in TASK-WINDOWS.md"))]
+   [(job "dispatch" "Dispatch 500 jobs" "25 batches of 20 guests")
+    (job "latency" "Find slow starts" (str (result 5 "over10") " guests took over 10 seconds"))
+    (job "peak" "Check peak capacity" "100 guests live in a separate run")]
+   [(job "changes" "Summarize changes" (str (result 3 "files") " files changed"))
+    (job "build" "Check the build" (str (result 4 "passed") " steps passed"))
+    (job "risks" "Flag follow-ups" "Slow starts and broken documentation")]
+   [(job "files" "Read your selection" "Photos and videos stay on this device")
+    (job "hash" "Compare file contents" "Three local workers check for exact copies")
+    (job "review" "Review duplicates" "Export a list. No files are deleted.")]])
+
+(defn orbit [angle]
+  (let [rotation (geometry/rotate angle)]
+    (mapv (fn [deg]
+            (let [[x y] (geometry/point (geometry/rotate deg) [1 0])]
+              (geometry/point rotation [(* 230 x) (* 65 y)])))
+          (range 0 360 4))))
 
 (println (ec.data.codec.json/encode
-  {:pages pages :runs (conj runs (handoff (ec.data.codec.json/decode (ec.sys/env "STELLAR_HANDOFF"))))
-   :messages [(message "You" "Check the seating plan" "↗")
-              (message "Agent" "6 guests need seats" "✦")
-              (message "You" "Switch to 36 seats" "↗")
-              (message "You" "Split into two groups" "↗")
-              (message "Agent" "All 30 guests fit" "✦")]
-   :plans [(plan 24 1) (plan 36 1) (plan 24 2)]
-   :paths [(orbit 0.96 66 -32) (orbit 0.78 61 32) (orbit 0.65 70 -78)]
-   :spring (motion/resolve-spring :ambient)
-   :curve (mapv (fn [i] (camera/ease (/ i 60.0))) (range 61))}))
+  {:fleet fleet :checks (:verdicts verdict) :batches batches :barrier barrier
+   :handoff (handoff (ec.data.codec.json/decode (ec.sys/env "STELLAR_HANDOFF")))
+   :rings [(orbit -22) (orbit 18) (orbit -48)]
+   :jobs panels}))
 #+end_src
 
-* The projection
-
-Keep the copy readable before the first animation frame. Use the browser's
-canvas as a projection surface for the sampled spatial curves. The live handoff uses a separate offline fixture. Only process IDs and
-the SHA-256 of its report cross into the page.
+* Choose a project
 
 #+begin_export html
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080910">
-<title>Stellar — A workspace for you and your AI agents</title>
+<meta name="theme-color" content="#090b14">
+<title>Stellar · A workspace for people and AI agents</title>
 <style>
+:root{color-scheme:dark;--cream:#fff9f1;--gold:#ffc88e;--mint:#94e7cc;--dim:#b9bfd1;--line:#ffffff20;--surface:#141724;--sky:#abcaff}
 *{box-sizing:border-box}
-:root{color-scheme:dark;--gold:#ffcc95;--dim:#b9bccb}
-body{margin:0;background:#080910;color:#fffaf2;font:16px/1.5 system-ui,sans-serif}
-body,dialog{background-image:radial-gradient(ellipse at 73% 50%,#1c1b30,transparent 60%)}
-.shell{width:min(90%,1560px);margin:auto;min-height:100svh;display:flex;flex-direction:column}
-header,nav,footer,.brand,.actions,.meta{display:flex;align-items:center}
-header,footer{justify-content:space-between;padding:24px 0}
-header{border-bottom:1px solid #ffffff20}
-nav,.actions,.meta{gap:clamp(15px,2.4vw,42px)}
-a,button{color:inherit;text-decoration:none;font:inherit;cursor:pointer}
-button{border:0;padding:0;background:none}
+body{margin:0;background:#090b14;color:var(--cream);font:16px/1.55 system-ui,sans-serif}
+a,button,input,textarea,select{font:inherit;color:inherit}
+a,button{cursor:pointer;text-decoration:none}
+button{padding:0;border:0;background:none}
 button:hover,a:hover{color:var(--gold)}
-.brand{font-size:24px;font-weight:600;letter-spacing:-1px;gap:11px}
-.brand svg{width:32px;fill:var(--gold)}
-nav,.actions,footer{font-size:14px;font-weight:500}
-main{position:relative;flex:1;display:grid;align-items:center;isolation:isolate;min-height:570px}
-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
-article{padding:5vw 0 5vw 2vw;pointer-events:none}
-article button{pointer-events:auto}
-section:not(#intro){display:none}
-section[hidden]{display:none!important}
-section.active{display:block!important}
-h1{font-size:clamp(50px,6.7vw,120px);font-weight:500;line-height:1.03;letter-spacing:-.079em;margin:24px 0}
-em{font-family:Georgia,'Times New Roman',serif;font-weight:400;color:var(--gold);letter-spacing:-.063em}
-p{max-width:min(32ch,39vw);font-size:clamp(17px,1.46vw,23px);color:var(--dim);margin:0 0 2em;text-wrap:pretty}
-.actions button{min-height:48px}
-.actions button:first-child,#copy{background:var(--gold);padding:0 23px;border-radius:40px;color:#201611;font-weight:600}
-.actions button:first-child:hover,#copy:hover{background:#fff0d9}
-small,code,.meta{font:12px/1.6 monospace;letter-spacing:.08em;color:var(--dim)}
-small{display:block;text-transform:uppercase}
-small:before{content:"";display:inline-block;background:var(--gold);width:6px;height:6px;border-radius:50%;margin:0 10px 2px 0;box-shadow:0 0 12px #ffb369}
-footer{border-top:1px solid #ffffff20;color:var(--dim)}
-footer a{color:#ffefd9}
-#pause{min-width:44px;min-height:44px}
-#record{font:14px/1.6 monospace;color:var(--gold);margin-top:20px}
-#record[hidden]{display:none}
-dialog{border:1px solid #ffffff35;border-radius:22px;background-color:#11111e;padding:30px;width:min(92%,530px)}
-dialog::backdrop{background:#03030bd9}
-dialog button{float:right}
-dialog h2{margin:0 0 14px}
-dialog p{font-size:16px;max-width:none;margin:1em 0}
-code{display:block;padding:15px;background:#0005;color:var(--gold);overflow-wrap:anywhere;font-size:14px;letter-spacing:0}
-#copy{height:44px;margin-top:18px}
-dialog a{text-decoration:underline;display:inline-block;margin-top:27px}
-@media(max-width:880px){
- .shell{width:91%}header,footer{padding:12px 0}.brand{font-size:20px;gap:6px}.brand svg{width:24px}
- nav,.actions,footer{font-size:13px}nav{gap:13px}
- main{display:flex;flex-direction:column;justify-content:center;min-height:0}
- canvas{position:relative;width:100%;height:min(90vw,43svh);min-height:245px}
- article{text-align:center;padding:20px 0 28px}
- h1{font-size:clamp(42px,11.4vw,70px);margin:12px 0}
- p{max-width:32ch;margin:0 auto 20px;font-size:16px}.actions{justify-content:center;gap:19px}
- .meta{font-size:10px;gap:6px}small{font-size:10px}.actions button:first-child{padding:0 17px}
+:focus-visible{outline:3px solid var(--sky);outline-offset:4px}
+[hidden]{display:none!important}
+.wrap{width:min(90%,1240px);margin:auto}
+header,nav,.brand,.row,.primary,.bar,footer{display:flex;align-items:center}
+header,footer,.row,.bar{justify-content:space-between;gap:14px}
+header,footer{padding:22px 0}
+header{border-bottom:1px solid var(--line)}
+nav,footer{gap:clamp(14px,2.4vw,38px);font-size:14px}
+.brand{font-weight:650;font-size:24px;letter-spacing:-1px;gap:10px}
+.brand svg{width:33px;fill:var(--gold)}
+.primary{background:var(--gold);color:#241a13;padding:0 21px;min-height:48px;border-radius:30px;gap:20px;font-size:15px;justify-content:center;font-weight:650;width:fit-content}
+.primary:hover{color:#150e0a;background:#ffe4c6;transform:translateY(-1px)}
+.primary:disabled{opacity:.55;cursor:default;transform:none}
+nav .primary{min-height:38px;font-size:14px;padding:0 17px}
+.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse 49% 78% at 76% 54%,#302750aa,transparent),radial-gradient(ellipse at 93% 0%,#171b32,transparent 55%)}
+#space{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lead,.grid{display:grid;grid-template-columns: .91fr 1.09fr;gap:7%;align-items:center;position:relative}
+.lead{min-height:min(760px,calc(100svh - 85px));padding:clamp(62px,7vw,112px) 0}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:500;line-height:1.04;letter-spacing:-.075em;text-wrap:balance}
+h1{text-wrap:initial;font-size:clamp(46px,5vw,70px);margin:22px 0}
+em{font-family:Georgia,'Times New Roman',serif;color:var(--gold);font-weight:400;letter-spacing:-.06em}
+h2{font-size:clamp(40px,4.45vw,68px);margin:18px 0 22px}
+h3{letter-spacing:-.04em;font-size:22px;font-weight:550}
+p{color:var(--dim);text-wrap:pretty;max-width:40ch}
+.intro p,.intro2 p{font-size:clamp(17px,1.42vw,21px)}
+.intro p{max-width:35ch}
+.kicker,.tiny{color:var(--gold);font:12px/1.5 monospace;text-transform:uppercase;letter-spacing:.1em}
+.kicker:before{content:"✦";margin-right:9px;font-size:16px}
+.tiny{font-size:11px;color:var(--dim)}
+.intro .primary{margin-top:32px}
+.board,.draft,dialog,.terminal{background:linear-gradient(120deg,#1b1f30f7,#10121efc);border:1px solid #ffffff30;border-radius:23px;box-shadow:0 28px 85px #0006,0 0 52px #8489ff0c;overflow:hidden}
+.board{position:relative}
+.bar{padding:16px 25px;font-size:13px;color:var(--dim);border-bottom:1px solid var(--line)}
+.bar button{min-height:30px}
+.bar span{display:flex;gap:9px;align-items:center}
+.dot{display:inline-block;width:7px;height:7px;background:var(--mint);box-shadow:0 0 12px #76e6cb92;border-radius:50%}
+.brief{padding:24px 26px 18px}
+.brief p{font-size:15px;margin-top:4px;max-width:none}
+#jobs{padding:0 14px}
+.job{position:relative;display:flex;align-items:center;gap:14px;padding:15px 12px;width:100%;text-align:left;border-radius:13px}
+.job+.job{border-top:1px solid #ffffff0d}
+.job:hover,.job[aria-expanded=true]{background:#ffffff0a;color:white}
+.icon{display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,currentColor 11%,transparent);color:var(--gold);width:46px;height:46px;flex:none}
+.icon svg{width:24px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#budget .icon{color:var(--mint)}
+#writer .icon{color:var(--sky)}
+.work{flex:1}
+strong,.summary{display:block}
+strong{font-size:16px;font-weight:570}
+.summary,.hint{font-size:14px;color:var(--dim)}
+.summary{margin-top:2px}
+.status{font-size:12px;color:var(--gold)}
+.complete .status{color:var(--mint)}
+.more{font-size:21px;color:var(--dim)}
+.job[aria-expanded=true] .more{transform:rotate(45deg)}
+.job:not(.complete):after{content:"";position:absolute;bottom:4px;left:72px;height:2px;background:var(--gold);width:47%;transform-origin:left;animation:grow 1.25s ease-out both}
+@keyframes grow{from{transform:scaleX(.02)}}
+@keyframes rise{from{opacity:.1;transform:translateY(6px)}}
+.complete .summary,#detail:not([hidden]){animation:rise .38s ease-out}
+#detail{margin:6px 20px 14px;padding:15px 18px;border-radius:14px;background:#080b1599;font-size:14px;color:var(--dim)}
+#detail b{display:block;color:var(--sky);font-weight:550;margin-bottom:6px}
+#detail p{max-width:none}
+.scope{margin:10px 0 2px;padding-top:10px;border-top:1px solid var(--line);color:var(--mint);font-size:13px}
+#detail a{display:inline-block;margin-top:8px;color:var(--gold)}
+.board .row{border-top:1px solid var(--line);margin-top:13px;padding:19px 26px;font-size:14px}
+.row a,.link{color:var(--gold);font-size:14px}
+.chapter{border-top:1px solid var(--line);padding:clamp(62px,8vw,108px) 0}
+#outcome{background:radial-gradient(ellipse 52% 70% at 15% 55%,#131a2e,transparent)}
+#local{background:radial-gradient(ellipse 45% 90% at 78% 54%,#161f32,transparent)}
+.terminal .bar{color:var(--sky)}
+.terminal .row{padding:13px 24px;border-bottom:1px solid var(--line);color:var(--dim);font-size:15px}
+.terminal output{font:15px monospace;color:var(--mint)}
+#process{color:var(--gold)}
+.terminal .actions{padding:20px 24px;font-size:14px}
+.actions p{max-width:none;margin-bottom:16px}
+.intro2 a{display:inline-block;margin-top:21px}
+footer{color:var(--dim)}
+footer div{display:flex;gap:18px}
+dialog{padding:28px;width:min(92%,520px)}
+dialog::backdrop{background:#05060cdd}
+dialog button:first-child{float:right}
+dialog p{margin:15px 0}
+code{display:block;background:#070915;padding:15px;border-radius:10px;overflow-wrap:anywhere;font:14px/1.65 monospace;color:var(--gold);margin:18px 0}
+@media(max-width:960px){
+ .lead,.grid{grid-template-columns:1fr;gap:36px}
+ .wrap{max-width:660px}
+ .lead{padding:50px 0 62px}
+ h1{font-size:clamp(49px,10vw,80px);margin:15px 0}
+ .intro .primary{display:none}
+ .intro p{max-width:42ch}
+ .chapter{padding:50px 0}
+ .board .row a{text-decoration:underline}
 }
-@media(max-width:380px){footer{font-size:11px}.meta{font-size:9px;gap:0}#pause{min-width:34px}}
-#intro h1{font-size:clamp(48px,6vw,110px)}
-#intro p{max-width:min(38ch,38vw);font-size:clamp(16px,1.25vw,22px)}
-#signals{position:absolute;inset:0;pointer-events:none}
-[data-part=beat-row]{position:absolute;display:none}
-[data-part=beat-row].shown{display:block}
-[data-part=beat-chip]{display:flex;align-items:center;gap:10px;font-size:14px;padding:10px 15px;border:1px solid #ffcc9560;background:#12131ff5;border-radius:16px 16px 16px 3px;box-shadow:0 5px 35px #0007}
-[data-part=beat-glyph],[data-part=beat-tag]{color:var(--gold);order:-1}
-[data-part=beat-tag]{font-weight:600}
-[data-part=beat-row]:is(:nth-child(2),:last-child) [data-part=beat-chip]{border-color:#98bbff66;border-radius:16px 16px 3px 16px}
-[data-part=beat-row]:is(:nth-child(2),:last-child) span:is([data-part]){color:#abcaff}
-[data-part=beat-row].reply{bottom:var(--edge);right:4%}
-[data-part=beat-row].request{top:var(--edge);left:51%}
-#record{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font:14px system-ui;color:var(--dim)}
-#inspect{text-decoration:underline;text-underline-offset:4px}
-#history{width:min(94%,570px)}
-#history p{margin:12px 0}
-#history pre{font:14px/1.65 monospace;margin:12px 0;padding:15px;background:#090b13;border-radius:12px;color:var(--gold);white-space:pre-wrap}
-#history a{margin-top:12px}
-@media(prefers-reduced-motion:no-preference){
- .shown [data-part=beat-chip],section.active{animation:arrive .45s both}
- .reply.shown [data-part=beat-chip]{animation-delay:.56s}
- @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:540px){
+ .wrap{width:91%}header,footer{padding:16px 0}nav{gap:14px;font-size:13px}
+ .brand{font-size:20px;gap:5px}.brand svg{width:25px}
+ nav .primary{font-size:12px;min-height:35px;padding:0 13px}
+ nav a:nth-child(2){display:none}
+ h1{font-size:clamp(42px,11.6vw,62px)}
+ h2{font-size:39px}.lead{padding:33px 0 42px;gap:25px}
+ .brief{padding:15px 16px 9px}.brief p{font-size:13px}
+ .bar,.board .row,.terminal .row{padding:12px 16px;font-size:12px}
+ #jobs{padding:0 6px}.job{gap:9px;padding:12px 10px}.icon{width:34px;height:34px;border-radius:10px}
+ .icon svg{width:19px}strong{font-size:14px}.summary{font-size:12px}
+ .status{font-size:11px}.more{font-size:15px}.board .row a{font-size:13px}
+ .terminal output{font-size:13px}
+ footer{flex-direction:column;align-items:start;font-size:13px}
+ .hint{font-size:13px}
 }
-@media(max-width:880px){
- #intro h1{font-size:clamp(39px,10.5vw,66px)}
- #intro p{max-width:38ch}
- [data-part=beat-chip]{font-size:12px;padding:6px 10px;gap:6px}
- [data-part=beat-row].request{left:3%}
- [data-part=beat-row].reply{right:3%;bottom:auto;top:calc(var(--bottom) - 32px)}
- #record{justify-content:center;margin:12px auto 0;font-size:13px}
+@media(max-width:380px){.status{display:none}.board .row{flex-wrap:wrap;gap:5px}nav{gap:10px}input{width:115px}}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+.modes{display:flex;justify-content:center;gap:9px;padding-top:28px;position:relative}
+.modes button{font-size:14px;font-weight:500;border-radius:28px;min-height:44px;padding:0 20px;color:var(--dim);background:#161924;border:1px solid var(--line)}
+.modes button[aria-pressed=true]{background:#362b25;color:var(--gold);border-color:#ffc88e8c}
+.modes button:hover{border-color:var(--gold)}
+.lead{min-height:min(720px,calc(100svh - 157px));padding:50px 0 74px}
+.status.warn{color:var(--gold)}
+.complete .status.warn{color:var(--gold)}
+#outcome{background:linear-gradient(115deg,#101423,#090b14)}
+.report{display:grid;grid-template-columns:.8fr 1.2fr;gap:6%;align-items:start}
+.sheet{background:#151825;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.sheet .bar{font-size:14px}
+.sheet .row{padding:18px 22px;flex-wrap:wrap}
+.sheet pre{font:14px/1.55 monospace;white-space:pre-wrap;word-break:break-word;margin:0;background:#080d18;padding:20px}
+.del{color:#ffb99e}.add{color:var(--mint)}
+.report p{margin-bottom:16px}
+.report a,.terminal a{color:var(--gold);text-decoration:underline;text-underline-offset:5px}
+.report a.primary{color:#22180f;text-decoration:none}
+.report .hint{display:block;margin-top:14px}
+#links{padding:5px 20px 16px;display:grid;grid-template-columns:1fr 1fr;gap:5px;font:13px/1.6 monospace;color:var(--dim)}
+#links span:before{content:'− ';color:#ffb99e}
+#brief{resize:vertical;width:100%;padding:20px;font-size:16px;line-height:1.6;background:#101320;border:0;display:block}
+#brief:focus{outline-offset:-3px}
+#matrix{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;padding:16px}
+#matrix button{display:grid;align-items:center;justify-content:center}
+#matrix i{width:100%;height:8px;border-radius:2px;background:var(--sky)}
+#matrix button{display:grid;grid-template-columns:repeat(20,1fr);grid-column:1/-1;gap:4px;min-height:10px;padding:2px}
+#matrix .slow{background:var(--gold);border-radius:6px}
+#matrix button:hover,#matrix button[aria-pressed=true]{box-shadow:0 0 0 1px var(--cream);border-radius:4px}
+#batch{flex:1;accent-color:var(--gold);min-width:80px}
+#batchinfo{border-top:1px solid var(--line);padding:16px 20px;color:var(--dim);font-size:14px}
+#batchinfo b{color:white;display:block;margin-bottom:5px}
+.stats{display:flex;gap:25px;margin:25px 0}
+.stats b{display:block;color:var(--cream);font-size:27px;font-weight:500}
+.stats span{color:var(--dim);font-size:13px}
+#filebox{padding:26px;border:1px dashed #9299b580;margin:18px;border-radius:15px;text-align:center}
+#filebox .primary{margin:14px auto}
+#filebox.drag{border-color:var(--mint)}
+#results{max-height:400px;overflow:auto}
+#results details{padding:12px 20px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#results summary{cursor:pointer}
+#results div{color:var(--dim);font-size:14px;padding-left:14px}
+#scan{padding:0 20px 16px;max-width:none;font-size:14px}
+progress{accent-color:var(--mint);width:100%}
+#local .link{margin-right:20px}
+#local .actions p{margin:0 0 16px}
+.narrow{overflow-wrap:anywhere}
+#detail{overflow-wrap:anywhere}
+#detail a{color:var(--gold)}
+@media(max-width:960px){
+ .lead{min-height:auto;padding:36px 0 52px}
+ .report{grid-template-columns:1fr;gap:25px}
+ .modes{padding-top:20px}
+ .hero h1{font-size:clamp(42px,8vw,70px)}
 }
-#transfer h1{font-size:clamp(42px,5.9vw,106px)}
-#terminal{position:absolute;width:min(39%,420px);left:72.5%;transform:translate(-50%,-50%);background:#0d1020f5;border:1px solid #ffffff40;border-radius:20px;box-shadow:0 25px 70px #0009;overflow:hidden;font:15px/1.6 monospace}
-.bar,.line,#prompt{padding:12px 22px}
-.bar{background:#ffffff0b;font:14px system-ui}
-.bar b{color:var(--gold)}
-.bar span,.line output{float:right}
-.line{color:#bbbfd0;border-bottom:1px solid #ffffff10}
-.line output{color:#b9f0ce}
-#old{color:var(--dim)}
-#service{color:var(--gold)}
-#prompt{color:#b9f0ce}
-#prompt i{display:inline-block;width:8px;height:14px;background:#b9f0ce;vertical-align:middle}
-#proof{pointer-events:auto;text-decoration:underline;text-underline-offset:4px;font-size:14px}
-#proof:not([hidden]){display:inline-block;margin-top:20px}
-@media(max-width:880px){
- #terminal{width:min(96%,365px);left:50%;font-size:13px}
- .bar,.line,#prompt{padding:9px 13px}
- #transfer h1{font-size:clamp(36px,10vw,62px)}
- nav{gap:10px;font-size:12px}
+@media(max-width:600px){
+ .modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .modes button{padding:0 6px;font-size:13px;min-height:39px}
+ .lead{padding:22px 0 32px;gap:22px}
+ .intro p{font-size:16px}
+ .kicker{font-size:10px}
+ .hero h1{font-size:clamp(38px,10.5vw,59px);margin:10px 0}
+ #links{grid-template-columns:1fr}
+ .sheet .row{padding:14px}
+ .sheet pre{font-size:12px;padding:16px}
+ .sheet .bar{font-size:12px}
+ .stats{gap:16px}
+ .stats b{font-size:22px}
+ #matrix{padding:12px}
+ #matrix button{gap:2px}
 }
-@media(max-width:360px){.brand{font-size:17px}.brand svg{width:17px}nav{font-size:11px}}
+#learn{display:flex;align-items:center;gap:9px}
+.preview{margin:9px 23px 18px;padding:14px 16px;background:#080c17a6;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.preview p{max-width:none}
+.preview .del,.preview .add{display:block;font:13px/1.65 monospace;overflow-wrap:anywhere}
+.preview a{color:var(--gold)}
+#mini{display:grid;grid-template-columns:repeat(50,1fr);gap:3px;margin-top:9px}
+#mini i{height:5px;border-radius:2px;background:var(--sky)}
+#mini i.slow{background:var(--gold)}
+#minicount{float:right}
+#quick{width:100%;border:1px dashed #ffc88ea6;background:#ffc88e08;border-radius:9px;padding:12px;color:var(--gold)}
+#quick:hover{background:#ffc88e16}
+@media(max-width:540px){.preview{margin:6px 14px;padding:10px;font-size:12px}.preview .del,.preview .add{font-size:11px}#mini{gap:2px}#mini i{height:3px}}
 </style>
-<div class="shell">
+<div class="wrap">
 <header>
 <a class="brand" href="./"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0Q21 18 40 20Q21 22 20 40Q19 22 0 20Q19 18 20 0"/><circle cx="32" cy="7" r="3"/></svg>Stellar</a>
-<nav><button class="install">Get Stellar</button><a href="journal.html">Journal</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a></nav>
+<nav><a href="journal.html">Journal</a><a href="#local">Sessions</a><a href="https://github.com/undefine-org/stellar">GitHub ↗</a><button class="primary" id="get">Get Stellar</button></nav>
 </header>
+</div>
 <main>
-<canvas aria-hidden="true"></canvas>
-<div id="signals"><!--messages--></div>
-<div id="terminal" hidden>
-<div class="bar"><b>✦</b> Stellar <span>Recorded session</span></div>
-<div class="line">Service ID <output><span id="old"></span><span id="service"></span></output></div>
-<div class="line">Shell ID <output id="shell"></output></div>
-<div class="line">Report hash <output id="digest"></output></div>
-<div id="prompt">$ echo $STELLAR_FIXTURE<br>alive <i></i></div>
+<section class="hero">
+<canvas id="space" aria-hidden="true"></canvas>
+<div class="wrap modes" role="group" aria-label="Choose a project">
+<button aria-pressed="true" id="code">Review code</button>
+<button aria-pressed="false" id="fleet">Run a fleet</button>
+<button aria-pressed="false" id="team">Brief the team</button>
+<button aria-pressed="false" id="personal">Sort photos</button>
 </div>
-<article aria-live="polite">
-<small id="stage">Stellar 0.1.0 · Open source</small>
-<!--views-->
-<a id="proof" hidden href="scenario.json">View the test evidence ↗</a>
-<div id="record" hidden><span id="summary"></span><button id="inspect">See what ran</button></div>
-<noscript><a style="pointer-events:auto" href="journal.html">Read the journal</a></noscript>
-</article>
-</main>
-<footer><a href="https://github.com/undefine-org/stellar/blob/main/site.ec.org">Made with Enchant ↗</a>
-<div class="meta"><span id="legend">30 STARS · 30 GUESTS</span><button id="pause" aria-label="Pause motion">Ⅱ</button></div></footer>
+<div class="wrap lead">
+<div class="intro">
+<div class="kicker">A workspace for people and AI agents</div>
+<h1><span id="title">Tests passed.</span><br><em id="accent">Links failed.</em></h1>
+<p id="pitch">Run checks in parallel, each in its own virtual machine. Open the finding that needs your attention.</p>
+<a class="primary" id="action" href="#outcome">Review the fix ↓</a>
 </div>
-<dialog id="history" aria-labelledby="historyTitle">
-<button id="back" aria-label="Close">✕</button>
-<h2 id="historyTitle">Inside the run</h2>
-<p>Stellar ran a local counting program twice. You’re replaying its saved reports. Nothing was booked.</p>
-<small>First report</small><p id="before"></p>
-<div id="diff"><small>One edit to meeting.ec.org</small><pre></pre>
-<small>Second report</small><p id="after"></p></div>
-<a href="journal.html#take-a-turn">Explore the program ↗</a>
-</dialog>
-<dialog id="installer" aria-labelledby="get">
-<button id="close" aria-label="Close">✕</button>
-<h2 id="get">Try Stellar locally</h2>
-<p>Replay the seating task in a temporary workspace. Stellar runs the checks on your computer.</p>
-<p>On x86-64 Linux with Nix flakes</p>
-<code>nix run github:undefine-org/stellar/v0.1.0#stellar -- tour</code>
-<button id="copy">Copy command</button>
-<a href="https://github.com/undefine-org/stellar/releases/tag/v0.1.0">Release notes ↗</a>
-</dialog>
-<script>
-if(location.hash==='#take-a-turn') location.replace('journal.html#take-a-turn')
-const sky=/*sky*/, $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d')
-const tau=2*Math.PI, colors=['255,189,113','144,181,255','255,231,205']
-const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-let w,h,cx,cy,r,clock=0,last=0,frame=0,paused=reduce.matches,plan=-1
-let previous=[],transition=1,tilt=0,speed=0,target=0,background
-let seed=57
-function random(){
- seed=(Math.imul(1664525,seed)+1013904223)>>>0
- return seed/4294967296
-}
-const dust=Array.from({length:3400},(_,i)=>[i%3,random()*120,random()**3*(random()-.5),random()])
-const ink=(c,a)=>'rgba('+c+','+a+')'
-function glow(x,y,size,c,a){
- const gradient=ctx.createRadialGradient(x,y,0,x,y,size)
- gradient.addColorStop(0,ink(c,a))
- gradient.addColorStop(.18,ink(c,a*.38))
- gradient.addColorStop(1,ink(c,0))
- ctx.fillStyle=gradient
- ctx.fillRect(x-size,y-size,size*2,size*2)
-}
-function star(x,y,s,c){
- glow(x,y,s*6,c,.55)
- glow(x,y,s*2,c,1)
- ctx.fillStyle='#fffbea'
- ctx.beginPath()
- ctx.moveTo(x,y-s*1.6)
- for(const [a,b] of [[1,0],[0,1.6],[-1,0],[0,-1.6]])
-   ctx.quadraticCurveTo(x,y,x+a*s,y+b*s)
- ctx.fill()
-}
-function resize(){
- w=canvas.clientWidth;h=canvas.clientHeight
- const dpr=Math.min(2,devicePixelRatio), mobile=matchMedia('(max-width:880px)').matches
- canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr)
- cx=w*(mobile ? .5 : .725);cy=h*.5;r=Math.min(w*(mobile ? .47 : .265),h*(plan<0 ? .47 : .398))
- const edge=Math.max(mobile?4:24,cy-r*(plan<0? .83 : 1.08))
- $('#terminal').style.top=(canvas.offsetTop+cy)+'px'
- const top=canvas.offsetTop
- $('#signals').style.setProperty('--edge',(edge+top)+'px')
- $('#signals').style.setProperty('--bottom',(top+h-edge)+'px')
- seed=75
- for(let i=0;i<w*h/520;i++){
-   const x=random()*w,y=random()*h,size=.2+random()**4*1.5
-   ctx.fillStyle=ink(colors[i%3],(.12+.76*random())*(mobile||x>.45*w?1:.35))
-   ctx.fillRect(x,y,size,size)
- }
- glow(cx,cy,r*1.12,'86,93,190',.32)
- background=document.createElement('canvas')
- background.width=canvas.width;background.height=canvas.height
- background.getContext('2d').drawImage(canvas,0,0)
- draw()
-}
-function project([x,y,z]){
- const a=x*Math.cos(tilt)+z*Math.sin(tilt),depth=z*Math.cos(tilt)-x*Math.sin(tilt)
- const scale=r*3.6/(3.6-depth)
- return [cx+a*scale,cy+y*scale,scale/r]
-}
-function point(k,t){
- const path=sky.paths[k],i=Math.floor(t)%120,f=t%1
- return path[i].map((v,j)=>v+(path[(i+1)%120][j]-v)*f)
-}
-function seat(i,p,which){
- const {groups,seats,needed}=sky.plans[p]
- const group=which??Math.floor(i/needed),index=which===undefined?i%needed:i
- const waiting=index>=seats
- const n=waiting?needed-seats:seats
- const a=tau*index/n-Math.PI/2
- const radius=waiting ? .91 : groups===2 ? .37 : .63
- return [radius*Math.cos(a)+(groups===2?(group?1:-1)*.47:0),
-         radius*Math.sin(a),0]
-}
-function position(i){
- const to=plan<0?point(i%3,(12*Math.floor(i/3)+clock*(2+i%3))%120):seat(i,plan)
- if(transition>=1)return to
- const f=sky.curve[Math.round(transition*60)]
- return to.map((v,j)=>previous[i][j]*(1-f)+v*f)
-}
-function orbits(){
- const paths=sky.paths.map(path=>path.map(project))
- for(const [k,t,d,l] of dust){
-   const [x,y,z]=paths[k][Math.floor(t+clock*(2+k))%120]
-   const size=(.3+l*1.3)*z
-   ctx.fillStyle=ink(colors[k],.1+l*.66)
-   ctx.fillRect(x+(x-cx)*d,y+(y-cy)*d,size,size)
- }
- paths.forEach((path,k)=>{
-   for(let j=-13;j<=13;j++){
-     ctx.beginPath()
-     path.forEach(([x,y,z],i)=>{
-       const spread=j*.005*(1+.9*Math.sin(i*tau/120*3+clock*.32+k))
-       ctx.lineTo(x+(x-cx)*spread,y+(y-cy)*spread)
-     })
-     ctx.closePath()
-     ctx.lineWidth=j===0?1.35:.55
-     ctx.strokeStyle=ink(colors[k],j===0 ? .95 : .23)
-     ctx.stroke()
-   }
- })
- glow(cx,cy,r*.58,colors[0],.64)
- star(cx,cy,r*.142,colors[0])
-}
-function draw(){
- ctx.clearRect(0,0,w,h)
- ctx.drawImage(background,0,0,w,h)
- ctx.globalCompositeOperation='lighter'
- if(plan<0)orbits()
- else{
-   const p=sky.plans[plan]
-   for(let g=0;g<p.groups;g++){
-     const x=cx+(p.groups===1?0:(g?1:-1)*.47*r)
-     glow(x,cy,r*.39,colors[g],.28)
-     ctx.beginPath();ctx.arc(x,cy,r*(p.groups===1 ? .63 : .37),0,tau)
-     ctx.strokeStyle=ink(colors[g],.4);ctx.stroke()
-     for(let i=p.needed;i<p.seats;i++){
-       const [a,b]=project(seat(i,plan,g))
-       ctx.beginPath();ctx.arc(a,b,r*.019,0,tau);ctx.stroke()
-     }
-     ctx.textAlign='center';ctx.fillStyle='#fff8eb';ctx.font='500 '+r*.13+'px system-ui'
-     ctx.fillText(p.needed+' / '+p.seats,x,cy+r*.04)
-   }
- }
- for(let i=0;i<30;i++){
-   const [x,y,z]=project(position(i))
-   const c=plan<0?colors[i%3]:plan===0&&i>=24?'255,60,37':colors[plan===2&&i>=15?1:0]
-   star(x,y,plan<0?r*(i%5===0 ? .038 : .016)*z*z:r*.029,c)
- }
- ctx.globalCompositeOperation='source-over'
-}
-function tick(time){
- frame=0
- const dt=Math.min(.04,(time-last)/1000)
- last=time
- if(!paused){
-   clock+=dt
-   speed+=(sky.spring.stiffness*(target-tilt)-sky.spring.damping*speed)*dt
-   tilt+=speed*dt
- }
- transition=paused?1:Math.min(1,transition+dt*1.25)
- draw()
- if(!paused&&(plan<0||transition<1))wake()
-}
-function wake(){if(!frame)frame=requestAnimationFrame(tick)}
-function motion(value){
- paused=value
- $('#pause').textContent=paused?'▶':'Ⅱ'
- $('#pause').setAttribute('aria-label',paused?'Play motion':'Pause motion')
- wake()
-}
-function signals(){
- const rows=[...document.querySelectorAll('[data-part=beat-row]')]
- for(const row of rows)row.className=''
- rows[plan>0?plan+1:0].className='request shown'
- rows[plan>0?4:1].className='reply shown'
-}
-function show(active){
- for(const section of document.querySelectorAll('section')){
-   section.hidden=active!==section
-   section.classList.toggle('active',active===section)
- }
- active.querySelector('button').focus({preventScroll:true})
-}
-function transfer(step){
- const snapshot=sky.runs[2].snapshots[step]
- $('#signals').hidden=true
- $('#terminal').hidden=$('#proof').hidden=false
- $('#stage').textContent='Service handoff / Replay'
- $('#legend').textContent='1 SHELL · 1 REPORT'
- $('#old').textContent=step?sky.runs[2].snapshots[0].service+' → ':''
- $('#service').textContent=snapshot.service
- $('#shell').textContent=snapshot.shell
- $('#digest').textContent=snapshot.report.slice(0,10)
- $('#replace').textContent=step?'Replay':'Replace Stellar  →'
- $('#replace').onclick=()=>transfer(1-step)
- $('#transfer p').textContent=step
-   ? 'A new Stellar process took over. Your shell kept running. The saved report is identical.'
-   : 'Swap the program running your workspace without closing your terminal. Watch the IDs.'
- show($('#transfer'))
- resize()
- if(!paused)$('#service').parentElement.animate([{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}],450)
-}
-$('#swap').onclick=()=>transfer(0)
+<div class="board">
+<div class="bar"><button id="learn"><i class="dot"></i> <span id="source">About this replay</span></button><button id="replay">↻ Replay</button></div>
+<div class="brief"><h3 id="project">Stellar 0.1.0</h3><p id="goal">Check the release before sharing it.</p></div>
+<div id="jobs">
+<div><!--jobs0--></div>
+<div hidden><!--jobs1--></div>
+<div hidden><!--jobs2--></div>
+<div hidden><!--jobs3--></div>
+</div>
+<div id="detail" hidden><b></b><p></p><div class="scope"></div></div>
+<div class="preview">
+<div><span class="del">− [Find](../evidence/loom-desktop/search-2x.png)</span><span class="add">+ **Find**</span></div>
+<div hidden><span id="minicount"></span>Gold = over 10 seconds<div id="mini" aria-hidden="true"></div></div>
+<div hidden><span class="tiny">Draft · Only you can share</span><p>All 150 files match the release. Before scaling up, investigate the 52 slow starts.</p></div>
+<div hidden><button id="quick">+ Select photos or videos</button></div>
+</div>
+<div class="row"><span id="progress" aria-live="polite"></span><a href="#outcome" id="go">Review the fix →</a></div>
+</div>
+</div>
+</section>
+<section class="chapter" id="outcome">
+<div class="wrap">
+<div class="report" id="patch">
+<div><div class="kicker">Documentation review</div>
+<h2>Eight links.<br><em>No screenshots.</em></h2>
+<p>The desktop guide pointed outside the published project. Readers clicked through to missing images.</p>
+<p>The patch removes stale links and keeps the instructions. It’s on the main branch. The original release stays unchanged.</p>
+<a href="https://github.com/undefine-org/stellar/commit/082790ec7674c4061cd8f01d25226224d93d0589">Review the full patch ↗</a></div>
+<div class="sheet">
+<div class="bar"><span>TASK-WINDOWS.md</span><span>8 of 33 links broken</span></div>
+<pre><span class="del">− [Find](../evidence/loom-desktop/search-2x.png)</span>
+<span class="add">+ **Find**</span>
 
-$('#home').onclick=()=>{
- $('#signals').hidden=false
- $('#terminal').hidden=$('#proof').hidden=true
- $('#stage').textContent='Stellar 0.1.0 · Open source'
- $('#legend').textContent='30 STARS · 30 GUESTS'
- show($('#intro'))
- resize()
+  can focus a window in another session.</pre>
+<div class="bar">Missing files in the release</div><div id="links"></div>
+</div>
+</div>
+<div class="report" id="trials" hidden>
+<div><div class="kicker">Recorded ECVM launches</div>
+<h2>Most start fast.<br><em>Which ones wait?</em></h2>
+<p>Each mark is one guest. Each row is a batch of 20. The gold marks took over ten seconds. Select a row to inspect it.</p>
+<div class="stats"><span><b>390 ms</b>Median</span><span><b>10.62 s</b>95th percentile</span><span><b>52</b>Slow starts</span></div>
+<p>In a separate test, 100 guests stayed active together. These lightweight probes made no model calls.</p>
+<a href="https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md">Read the measurements ↗</a></div>
+<div class="sheet">
+<div class="bar">500 launches <button id="slowest" class="link">Find slowest batch</button></div>
+<div id="matrix"></div>
+<div id="batchinfo" role="status"></div>
+<div class="row"><label for="batch">Batch</label><input id="batch" type="range" min="1" max="25" value="1"></div>
+</div>
+</div>
+<div class="report" id="memo" hidden>
+<div><div class="kicker">Release handoff</div>
+<h2>One update.<br><em>Every source.</em></h2>
+<p>Give the team a short account of what shipped, what passed and where to look next. Edit the draft before you copy it.</p>
+<p><a href="https://github.com/undefine-org/stellar/compare/cab7bcf...v0.1.0">Code changes ↗</a> · <a href="https://github.com/undefine-org/stellar/actions/runs/49120457142">Build log ↗</a></p></div>
+<div class="sheet">
+<div class="bar"><label for="brief">Team update · Draft only</label><button class="link" id="reset">Reset</button></div>
+<textarea id="brief" rows="12"></textarea>
+<div class="row"><button class="primary" id="copy">Copy update</button><button class="link" id="save">Download Markdown ↓</button></div></div>
+</div>
+<div class="report" id="photos" hidden>
+<div><div class="kicker">Runs on this device</div>
+<h2>Find copies.<br><em>Keep originals.</em></h2>
+<p>Choose photos or videos from overlapping backups. Three browser workers compare file contents, even if the names differ.</p>
+<p>Nothing is uploaded or deleted. Review exact matches and save a list for later.</p></div>
+<div class="sheet">
+<div class="bar">Duplicate finder<button class="link" id="clear">Clear</button></div>
+<div id="filebox"><strong>Drop photos or videos here</strong><button id="pick" class="primary">Choose files</button>
+<input type="file" accept="image/*,video/*" multiple hidden id="input">
+<button id="folder" class="link">Choose a folder</button><input type="file" webkitdirectory multiple hidden id="directory"></div>
+<p id="scan" role="status">Select at least two files. Add another batch to compare backups.</p>
+<div id="results"></div><div class="row" hidden id="exports"><button id="download" class="primary">Save duplicate list</button></div>
+</div></div>
+</div>
+</section>
+<section class="chapter" id="local">
+<div class="wrap grid">
+<div class="intro2">
+<div class="kicker">Keep your place</div>
+<h2>Close the terminal.<br><em>Keep the work.</em></h2>
+<p>Stellar keeps sessions and reports on the machine running them. Even the process managing your workspace can change without closing your shell.</p>
+</div>
+<div class="terminal">
+<div class="bar">Recorded session <span id="phase">Before handoff</span></div>
+<div class="row">Stellar process <output id="process"></output></div>
+<div class="row">Your shell <output id="shell"></output></div>
+<div class="row">Report fingerprint <output id="digest"></output></div>
+<div class="actions"><p id="explain" role="status">Hand the session to a new Stellar process. Watch which ID changes.</p>
+<button id="handoff" class="primary">Hand over the session →</button></div>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<button id="about" class="link">How this demo works</button>
+<div><a href="journal.html">Journal</a><a href="https://github.com/undefine-org/stellar/blob/main/site.ec.org">Made with Enchant ↗</a></div>
+</footer>
+<dialog id="methods" aria-labelledby="how">
+<button aria-label="Close">✕</button>
+<h3 id="how">What actually ran?</h3>
+<p>Six scripted workers ran together in six isolated ECVM guests. They checked the public release, commit history, build results and fleet logs. Each guest wrote a private marker and read it back. All six were released.</p>
+<p>The code and team screens replay those findings with simplified timing. Fleet numbers come from separate recorded trials. No AI model ran in these tests.</p>
+<p>The photo finder runs locally in your browser. It reads only the files you select.</p>
+<div class="row"><a class="link" href="scenario.json">Run evidence ↗</a><a class="link" href="https://github.com/undefine-org/stellar/tree/main/examples/release-desk">Worker code ↗</a></div>
+</dialog>
+<dialog id="install" aria-labelledby="start">
+<button aria-label="Close">✕</button>
+<h3 id="start">Start a Stellar workspace</h3>
+<p>Open a terminal session that keeps running after you disconnect. On x86-64 Linux with Nix flakes, run</p>
+<code>nix run github:undefine-org/stellar/v0.1.0#stellar -- --clean attach</code>
+<div class="row"><button id="command" class="primary">Copy command</button><a class="link" href="https://github.com/undefine-org/stellar#try-the-linux-core">Setup guide ↗</a></div>
+</dialog>
+<script id="hasher" type="text/plain">
+onmessage=async({data:file})=>{
+ try{
+  const chunks=[]
+  // Bound peak memory for long videos. The ordered chunk hashes and byte
+  // count form a local comparison key, not a whole-file SHA-256 checksum.
+  for(let i=0;i<file.size;i+=4194304){
+   const bytes=await file.slice(i,i+4194304).arrayBuffer()
+   const digest=await crypto.subtle.digest('SHA-256',bytes)
+   chunks.push(new Uint8Array(digest))
+  }
+  const key=await crypto.subtle.digest('SHA-256',await new Blob(chunks).arrayBuffer())
+  postMessage(file.size+'-'+Array.from(new Uint8Array(key)).join('.'))
+ }catch{postMessage(null)}
 }
-function choose(next){
- previous=Array.from({length:30},(_,i)=>position(i))
- plan=next;transition=0
- if(plan>=0)target=tilt=speed=0
- const p=sky.plans[plan],done=plan>0
- const active=$(done?'#result':'#task')
- show(active)
- const run=sky.runs[plan===2?1:0]
- $('#stage').textContent=done?'02 / New report':'01 / Seating check'
- $('#legend').textContent=done?'30 SEATED':'24 SEATED · 6 WAITING'
- $('#record').hidden=false
- $('#summary').textContent=done?'Both reports saved':'Recorded run'
- $('#before').textContent=run.reports.original
- $('#diff').hidden=!done
- $('#diff pre').textContent=run.edit.replace('  +','+')
- $('#after').textContent=run.reports.revised
- $('#result p').textContent=(plan===2?'15 guests per group. ':'One room for 30 guests. ')+p.spare+' seats to spare.'
- signals()
- resize()
- wake()
-}
-$('#start').onclick=$('#retry').onclick=()=>choose(0)
-$('#room').onclick=()=>choose(1)
-$('#groups').onclick=()=>choose(2)
-$('#pause').onclick=()=>motion(!paused)
-reduce.onchange=e=>motion(e.matches)
-document.querySelectorAll('.install').forEach(b=>b.onclick=()=>{
- $('code').textContent='nix run github:undefine-org/stellar/v0.1.0#stellar -- tour'+(['',' room',' groups'][plan]||'')
- $('#copy').textContent='Copy command'
- $('#installer').showModal()
+</script>
+<script>
+if(location.hash==='#take-a-turn')location.replace('journal.html#take-a-turn')
+const model=/*desk*/
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const [tests,archive,docs,changes,build,ops]=model.fleet.workers.map(w=>w.result)
+const modes=all('.modes button')
+const scenes=[
+ ['Tests passed.','Links failed.','Stellar can give each agent a separate virtual machine. Three checks ran side by side on our release. One caught a problem.','Stellar 0.1.0','Check the source, archive and documentation.','Review the fix','8 links need attention'],
+ ['500 launches.','Spot delays.','See where a fleet of workers slows down. Open any batch to inspect its start times.','Fleet operations','500 lightweight jobs in 25 batches.','Inspect the fleet','52 slow starts'],
+ ['Ship a release.','Tell the team.','Turn commits, test results and performance logs into a release update your team can act on.','Release handoff','Stellar 0.1.0 · Engineering update','Edit the update','Draft ready for review'],
+ ['Same photo.','Different name.','Before you merge two backups, find the files you already have. Compare photos and videos right on your device.','Personal backups','No uploads. No deletions.','Choose your files','Waiting for files']
+]
+const notes=[
+ ['VM 1 · Offline tests','Checked the syntax of 16 Python files and ran four tests for re-pairing, revocation, invalid keys and damaged records.','Disposable test data · No device required'],
+ ['VM 2 · Source verification','Compared every file in the published archive with the tagged source. All contents matched.','Archive SHA-256 · '+archive.sha256],
+ ['VM 3 · Link review','The desktop guide refers to eight screenshots outside the release. Open the patch below to see what changed.','Read-only review · No automated push'],
+ ['Batch scheduling','Each batch of 20 guests completed its task before the next batch began. All 500 returned the expected result.','25 batches · Guests released between batches'],
+ ['Startup delays','Most guests started in under half a second. The slowest 5% took around 10.6 seconds or more.','Timing includes guest preparation and startup'],
+ ['Capacity check','Two groups of 50 guests stayed alive at the same time. Available host memory fell by '+(model.barrier[0].available_mib-model.barrier[2].available_mib)+' MiB.','100 simultaneous guests · No inference workload'],
+ ['VM 4 · Compare revisions','The release changed '+changes.files+' files, adding '+changes.added+' lines and removing '+changes.removed+'. The biggest addition was '+changes.largest+'.','Public Git history only'],
+ ['VM 5 · Read CI results','All '+build.passed+' workflow steps passed. The main test suite took '+build.seconds+' seconds.','Public release workflow · No rerun requested'],
+ ['VM 6 · Check capacity','52 starts took over 10 seconds. Investigate the delay before increasing concurrency. The documentation patch is already on main.','Recorded metrics and review findings'],
+ ['Local selection','Add files in several rounds to compare folders. Clear the selection to discard the list.','Read-only · Stays in this tab'],
+ ['Content comparison','Three browser workers hash files in four-megabyte chunks. Resized or edited photos are different files.','Browser workers · No virtual machines or model calls'],
+ ['Your decision','Review the matching names and sizes. Save the groups as a JSON file to help organize your backups.','No originals are selected for deletion']
+]
+const icons=['M8 5L2 12L8 19M16 5L22 12L16 19M14 3L10 21','M3 7L12 3L21 7V17L12 21L3 17Z M3 7L12 11L21 7M12 11V21','M5 3H15L20 8V21H5Z M14 3V9H20 M9 13H16 M9 17H15','M3 4H21V10H3Z M3 14H21V20H3Z M6 7H8 M6 17H8','M12 4A9 9 0 1 1 11.9 4M12 8V13L16 15','M4 21V13H8V21M10 21V7H14V21M16 21V3H20V21','M6 6V18 M6 12Q17 12 17 6M4 4H8V7H4ZM4 17H8V21H4ZM15 3H19V7H15Z','M3 12L9 18L21 5','M12 3L22 20H2Z M12 9V13 M12 17V17.1','M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16 M15 8H16','M3 3H15V15H3Z M10 19V21H21V9H19','M5 3H19V21H5Z M8 10L11 13L16 7 M9 17H15']
+const jobs=all('.job'),detail=$('#detail'),summaries=jobs.map(j=>j.querySelector('.summary').textContent)
+const previews=all(".preview>div")
+const panels=all('#jobs>div'),reports=all('#outcome .report')
+let timers=[],mode=0,frame
+jobs.forEach((job,i)=>{
+ job.querySelector('.icon').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[i]+'"/></svg>'
+ job.onclick=()=>{
+  const open=job.getAttribute('aria-expanded')==='true'
+  jobs.forEach(j=>j.setAttribute('aria-expanded','false'))
+  detail.hidden=open
+  if(open)return
+  job.setAttribute('aria-expanded','true')
+  detail.querySelector('b').textContent=notes[i][0]
+  detail.querySelector('p').textContent=notes[i][1]
+  detail.querySelector('.scope').textContent=notes[i][2]
+ }
 })
-$('#close').onclick=()=>$('#installer').close()
-$('#inspect').onclick=()=>$('#history').showModal()
-$('#back').onclick=()=>$('#history').close()
-$('#copy').onclick=async()=>{
- try{await navigator.clipboard.writeText($('code').textContent);$('#copy').textContent='Copied'}
- catch{window.getSelection().selectAllChildren($('code'));$('#copy').textContent='Select and copy'}
+function display(index){
+ mode=index
+ const [title,accent,pitch,project,goal,cta,end]=scenes[index]
+ for(const [key,text] of Object.entries({title,accent,pitch,project,goal}))$('#'+key).textContent=text
+ $('#action').textContent=cta+' ↓'
+ $('#go').textContent=cta+' →'
+ $('#source').textContent=['Recorded VM run','Recorded fleet trial','Recorded VM run','Local tool'][mode]+' · Details'
+ $('#replay').hidden=mode===3
+ modes.forEach((b,i)=>{
+  b.setAttribute('aria-pressed',String(i===index))
+  panels[i].hidden=reports[i].hidden=previews[i].hidden=i!==index
+ })
+ timers.forEach(clearTimeout)
+ cancelAnimationFrame(frame)
+ detail.hidden=true
+ $('#progress').textContent='3 checks in progress'
+ const animate=mode!==3&&!reduce.matches
+ if(animate){
+  const start=performance.now()
+  function fly(now){
+   const progress=Math.max(0,Math.min(1,(now-start)/1600))
+   if(index===1)miniature(progress)
+   sky(progress)
+   if(progress<1)frame=requestAnimationFrame(fly)
+  }
+  frame=requestAnimationFrame(fly)
+ }else{miniature(1);sky()}
+ timers=jobs.slice(3*index,3*index+3).map((job,i)=>{
+  job.setAttribute('aria-expanded','false')
+  job.classList.remove('complete')
+  const status=job.querySelector('.status')
+  status.classList.remove('warn')
+  status.textContent='Working'
+  job.querySelector('.summary').textContent='Checking…'
+  const done=()=>{
+   job.classList.add('complete')
+   status.textContent=mode===3?'Local':'✓ Done'
+   if(mode===0&&i===2||mode===1&&i===1){status.textContent='Review';status.classList.add('warn')}
+   job.querySelector('.summary').textContent=summaries[mode*3+i]
+   if(i===2)$('#progress').textContent=end
+  }
+  if(!animate){done();return 0}
+  return setTimeout(done,700+i*450)
+ })
+ if(mode===3)scanStatus()
 }
-canvas.onpointermove=e=>{if(plan<0)target=(e.offsetX-cx)/r*.36}
-canvas.onpointerleave=()=>target=0
-new ResizeObserver(resize).observe(canvas)
-signals();resize();motion(paused)
+modes.forEach((b,i)=>b.onclick=()=>{
+ history.replaceState(null,'','#'+b.id)
+ display(i)
+})
+$('#replay').onclick=()=>display(mode)
+for(const link of docs.broken){
+ const span=document.createElement('span')
+ span.textContent=link.target.split('/').pop()
+ $('#links').append(span)
+}
+const batches=model.batches
+function miniature(progress){
+ const count=Math.ceil(progress*25)*20
+ $('#minicount').textContent=count+' / 500'
+ const dots=$('#mini').children
+ for(let i=0;i<dots.length;i++)dots[i].style.opacity=i<count?1:.12
+}
+function inspect(index){
+ const batch=batches[index],times=batch.ready_ms
+ $('#batch').value=index+1
+ const slow=times.filter(t=>t>10000).length
+ $('#batchinfo').textContent=slow+' of 20 took over 10 seconds. Fastest '+Math.min(...times)+' ms. Slowest '+Math.max(...times)+' ms.'
+ const title=document.createElement('b')
+ title.textContent='Batch '+(index+1)+' of 25'
+ $('#batchinfo').prepend(title)
+ all('#matrix button').forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))
+}
+batches.forEach((batch,index)=>{
+ const b=document.createElement('button')
+ b.setAttribute('aria-label','Batch '+(index+1))
+ b.onclick=()=>inspect(index)
+ batch.ready_ms.forEach((ms,i)=>{
+  const dot=document.createElement('i')
+  dot.title='Guest '+(i+1)+' · '+ms+' ms'
+  if(ms>10000)dot.className='slow'
+  b.append(dot)
+  $("#mini").append(dot.cloneNode())
+ })
+ $('#matrix').append(b)
+})
+$('#batch').oninput=e=>inspect(e.target.value-1)
+$('#slowest').onclick=()=>inspect(batches.reduce((best,b,i)=>Math.max(...b.ready_ms)>Math.max(...batches[best].ready_ms)?i:best,0))
+inspect(0)
+const brief=$('#brief')
+brief.defaultValue=[
+ 'Stellar 0.1.0 · Release update','',
+ 'We shipped a settings interface for jobs, permissions and reports. The release changed '+changes.files+' files. All '+build.passed+' build steps passed and '+archive.files+' packaged files match the source.',
+ '', 'Follow-up',
+ '• Include the fix for '+docs.broken.length+' broken desktop guide links in the next release. The patch is on main.',
+ '• Investigate '+ops.over10+' starts over 10 seconds across '+ops.total+' guest launches. Median startup was '+ops.median+' ms. A separate run kept '+ops.concurrent+' guests active together.',
+ '', 'Release: https://github.com/undefine-org/stellar/releases/tag/v0.1.0',
+ 'Build: https://github.com/undefine-org/stellar/actions/runs/49120457142',
+ 'Trials: https://github.com/undefine-org/stellar/blob/main/research/2612-fleet-trials.md'
+].join('\n')
+function save(name,text){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+ a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+$('#save').onclick=()=>save('stellar-update.md',brief.value)
+$('#reset').onclick=()=>{brief.value=brief.defaultValue;brief.oninput()}
+brief.oninput=()=>{$('#copy').textContent='Copy update';$('#save').disabled=$('#copy').disabled=!brief.value.trim()}
+$('#copy').onclick=()=>copy($('#copy'),brief,brief.value)
+let pool=[],selected=[],groups=[],failures=0,processed=0,busy=false
+function scanStatus(){
+ const extra=groups.reduce((n,g)=>n+g.names.length-1,0)
+ const copies=extra+' extra '+(extra===1?'copy':'copies')
+ const saved=groups.reduce((n,g)=>n+(g.names.length-1)*g.bytes,0)
+ const status=busy?'Checked '+processed+' of '+selected.length:
+  selected.length?copies+' in '+groups.length+(groups.length===1?' group · ':' groups · ')+(saved/1048576).toFixed(2)+' MiB':
+  'Waiting for files'
+ if(mode===3){
+  $('#progress').textContent=status
+  $('#files .summary').textContent=selected.length?selected.length+(selected.length===1?' file selected':' files selected'):summaries[9]
+  $('#hash .summary').textContent=selected.length?processed+' checked'+(failures?' · '+failures+' unreadable':''):summaries[10]
+  $('#review .summary').textContent=selected.length?copies+' found':summaries[11]
+ }
+ $('#scan').textContent=selected.length?status+(failures?' · '+failures+' unreadable':''):'Add files in batches to compare backups. Select each file only once.'
+ $('#exports').hidden=!groups.length||busy
+}
+function clear(){
+ pool.forEach(w=>w.terminate())
+ pool=[];busy=false;processed=failures=0;groups=[]
+ $('#results').replaceChildren()
+}
+function scan(list){
+ const media=Array.from(list).filter(f=>f.size>0&&(/^(image|video)\//.test(f.type)||/\.(heic|mov|mkv|dng|cr2|arw)$/i.test(f.name)))
+ if(!media.length){$('#scan').textContent='No readable photos or videos selected.';return}
+ clear()
+ selected=selected.concat(media)
+ const matches=new Map()
+ let next=0
+ busy=true;scanStatus()
+ const url=URL.createObjectURL(new Blob([$('#hasher').textContent],{type:'text/javascript'}))
+ function processFile(worker){
+  if(next>=selected.length)return
+  const f=selected[next++]
+  worker.onmessage=({data:key})=>{
+   if(!key)failures++
+   else{
+    if(!matches.has(key))matches.set(key,{bytes:f.size,names:[]})
+    matches.get(key).names.push(f.webkitRelativePath||f.name)
+   }
+   processed++
+   if(processed<selected.length){scanStatus();processFile(worker);return}
+   pool.forEach(w=>w.terminate());pool=[];busy=false
+   groups=[...matches.values()].filter(g=>g.names.length>1)
+   for(const group of groups){
+    const details=document.createElement('details'),summary=document.createElement('summary')
+    summary.textContent=group.names.length+' matches · '+group.names[0]
+    details.append(summary)
+    for(const name of group.names){
+     const line=document.createElement('div')
+     line.textContent=name;details.append(line)
+    }
+    $('#results').append(details)
+   }
+   scanStatus()
+  }
+  worker.postMessage(f)
+ }
+ try{
+  for(let i=0;i<3;i++){
+   const worker=new Worker(url)
+   pool.push(worker)
+   worker.onerror=()=>{clear();scanStatus();$('#scan').textContent='Could not start local comparison. Try another browser.'}
+   processFile(worker)
+  }
+ }finally{URL.revokeObjectURL(url)}
+}
+$('#quick').onclick=$('#pick').onclick=()=>$('#input').click()
+$('#folder').onclick=()=>$('#directory').click()
+for(const input of all('input[type=file]'))input.onchange=()=>{scan(input.files);input.value=''}
+$('#filebox').ondragover=e=>{e.preventDefault();$('#filebox').classList.add('drag')}
+$('#filebox').ondragleave=()=>$('#filebox').classList.remove('drag')
+$('#filebox').ondrop=e=>{e.preventDefault();$('#filebox').classList.remove('drag');scan(e.dataTransfer.files)}
+$('#clear').onclick=()=>{clear();selected=[];scanStatus()}
+$('#download').onclick=()=>save('matching-files.json',JSON.stringify(groups,null,2))
+async function copy(button,element,text){
+ try{
+  await navigator.clipboard.writeText(text)
+  button.textContent='Copied ✓'
+ }catch{
+  if(element===brief)brief.select()
+  else window.getSelection().selectAllChildren(element)
+  button.textContent='Copy selected text'
+ }
+}
+$('#command').onclick=()=>copy($('#command'),$('code'),$('code').textContent)
+$('#learn').onclick=$('#about').onclick=()=>$('#methods').showModal()
+$('#get').onclick=()=>$('#install').showModal()
+all('dialog').forEach(d=>d.querySelector('button').onclick=()=>d.close())
+const [before,after]=model.handoff.snapshots
+function handoff(done){
+ $('#phase').textContent=done?'After handoff':'Before handoff'
+ $('#process').textContent=before.service+(done?' → '+after.service:'')
+ $('#shell').textContent=(done?after:before).shell
+ $('#digest').textContent=(done?after:before).report.slice(0,10)
+ $('#explain').textContent=done?'Your shell stayed open. The saved report still matches, byte for byte.':'Hand the session to a new Stellar process. Watch which ID changes.'
+ $('#handoff').textContent=done?'Reset replay':'Hand over the session →'
+ $('#handoff').onclick=()=>handoff(!done)
+ if(done&&!reduce.matches)$('#process').animate([{opacity:0},{opacity:1}],420)
+}
+handoff(false)
+// Draw the three orbital paths behind the workspace, leaving all actions in the DOM.
+function sky(progress=1){
+ const canvas=$('#space'),ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight
+ const dpr=Math.min(2,devicePixelRatio)
+ if(canvas.width!==Math.floor(w*dpr)||canvas.height!==Math.floor(h*dpr)){
+  canvas.width=w*dpr;canvas.height=h*dpr
+ }
+ ctx.setTransform(dpr,0,0,dpr,0,0)
+ ctx.clearRect(0,0,w,h)
+ let seed=418
+ const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ for(let i=0;i<w*h/830;i++){
+  ctx.fillStyle='rgba(255,231,212,'+random()*.4+')'
+  ctx.fillRect(w*random(),h*random(),1.4,1.4)
+ }
+ const box=$('.board').getBoundingClientRect(),area=canvas.getBoundingClientRect()
+ ctx.translate(box.left-area.left+box.width/2,box.top-area.top+box.height/2)
+ ctx.scale(box.width/310,box.height/240)
+ model.rings.forEach((ring,i)=>{
+  const color=['#ffbc7e','#acc5ff','#bdb1ef'][i]
+  ctx.strokeStyle=color+'55';ctx.lineWidth=.42
+  ctx.beginPath()
+  for(const [x,y] of ring)ctx.lineTo(x,y)
+  ctx.closePath();ctx.stroke()
+  for(let k=0;k<ring.length;k+=5){
+   const [x,y]=ring[k]
+   ctx.fillStyle=color;ctx.shadowBlur=14;ctx.shadowColor=color
+   ctx.beginPath();ctx.arc(x,y,k%15?1:2.4,0,Math.PI*2);ctx.fill()
+  }
+  if(progress<1){
+   const t=(progress*ring.length+30*i)%ring.length
+   const [x,y]=ring[Math.floor(t)], [u,v]=ring[(Math.floor(t)+1)%ring.length]
+   ctx.shadowBlur=22;ctx.fillStyle='#fff'
+   ctx.beginPath();ctx.arc(x+(u-x)*(t%1),y+(v-y)*(t%1),2.8,0,Math.PI*2);ctx.fill()
+  }
+  ctx.shadowBlur=0
+ })
+}
+new ResizeObserver(()=>sky()).observe($('.hero'))
+display(Math.max(0,modes.findIndex(b=>b.id===location.hash.slice(1))))
 </script>
 </html>
 #+end_export

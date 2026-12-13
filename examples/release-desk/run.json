@@ -1,0 +1,106 @@
+{
+  "concurrent": 6,
+  "released": 6,
+  "workers": [
+    {
+      "ready_ms": 3921,
+      "result": {
+        "parsed": 16,
+        "tests": [
+          "test_upsert_deduplicates_re_pair_and_preserves_other_keys_without_trailing_newline",
+          "test_revoke_matches_exact_device_name_only",
+          "test_rejects_malformed_keys_and_unsupported_types",
+          "test_list_paired_phones_tolerates_corrupt_line"
+        ]
+      },
+      "worker": 1
+    },
+    {
+      "ready_ms": 3725,
+      "result": {
+        "files": 150,
+        "sha256": "3d894a14d2265b85f43cf3821e2f552666f9100914fe460a0a68e4c08fa51371"
+      },
+      "worker": 2
+    },
+    {
+      "ready_ms": 3725,
+      "result": {
+        "broken": [
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/workspace-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/collapsed-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/controls-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/browser-menu-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/overview-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/search-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/guest-2x.png"
+          },
+          {
+            "found": false,
+            "source": "TASK-WINDOWS.md",
+            "target": "../evidence/loom-desktop/sessions.png"
+          }
+        ],
+        "checked": 33
+      },
+      "worker": 3
+    },
+    {
+      "ready_ms": 3725,
+      "result": {
+        "added": 404,
+        "files": 22,
+        "largest": "loom-mux/settings.ec",
+        "removed": 46
+      },
+      "worker": 4
+    },
+    {
+      "ready_ms": 3723,
+      "result": {
+        "longest": "Run nix develop --command test/check.sh \"$PWD/result/bin/stellar\"",
+        "passed": 11,
+        "seconds": 91
+      },
+      "worker": 5
+    },
+    {
+      "ready_ms": 3714,
+      "result": {
+        "concurrent": 100,
+        "median": 390,
+        "over10": 52,
+        "p95": 10616,
+        "total": 500
+      },
+      "worker": 6
+    }
+  ]
+}
