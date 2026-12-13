@@ -1,67 +1,148 @@
-[
-  {
-    "checks": [
+{
+  "fleet": {
+    "concurrent": 6,
+    "released": 6,
+    "workers": [
       {
-        "actor": "you",
-        "evidence": null,
-        "msg": "The first report finds six missing seats.",
-        "step": 2,
-        "verdict": "witnessed"
+        "ready_ms": 3921,
+        "result": {
+          "parsed": 16,
+          "tests": [
+            "test_upsert_deduplicates_re_pair_and_preserves_other_keys_without_trailing_newline",
+            "test_revoke_matches_exact_device_name_only",
+            "test_rejects_malformed_keys_and_unsupported_types",
+            "test_list_paired_phones_tolerates_corrupt_line"
+          ]
+        },
+        "worker": 1
       },
       {
-        "actor": "agent",
-        "evidence": null,
-        "msg": "One edit changes the seating plan.",
-        "step": 5,
-        "verdict": "witnessed"
+        "ready_ms": 3725,
+        "result": {
+          "files": 150,
+          "sha256": "3d894a14d2265b85f43cf3821e2f552666f9100914fe460a0a68e4c08fa51371"
+        },
+        "worker": 2
       },
       {
-        "actor": "you",
-        "evidence": null,
-        "msg": "The original report is still available.",
-        "step": 8,
-        "verdict": "witnessed"
+        "ready_ms": 3725,
+        "result": {
+          "broken": [
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/workspace-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/collapsed-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/controls-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/browser-menu-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/overview-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/search-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/guest-2x.png"
+            },
+            {
+              "found": false,
+              "source": "TASK-WINDOWS.md",
+              "target": "../evidence/loom-desktop/sessions.png"
+            }
+          ],
+          "checked": 33
+        },
+        "worker": 3
+      },
+      {
+        "ready_ms": 3725,
+        "result": {
+          "added": 404,
+          "files": 22,
+          "largest": "loom-mux/settings.ec",
+          "removed": 46
+        },
+        "worker": 4
+      },
+      {
+        "ready_ms": 3723,
+        "result": {
+          "longest": "Run nix develop --command test/check.sh \"$PWD/result/bin/stellar\"",
+          "passed": 11,
+          "seconds": 91
+        },
+        "worker": 5
+      },
+      {
+        "ready_ms": 3714,
+        "result": {
+          "concurrent": 100,
+          "median": 390,
+          "over10": 52,
+          "p95": 10616,
+          "total": 500
+        },
+        "worker": 6
       }
-    ],
-    "edit": "- :SEATS: 24\n  + :SEATS: 36",
-    "reports": {
-      "original": "24 seats available. Short by 6.",
-      "revised": "36 seats available. Everyone fits with 6 to spare."
-    },
-    "route": "room"
+    ]
   },
-  {
-    "checks": [
-      {
-        "actor": "you",
-        "evidence": null,
-        "msg": "The first report finds six missing seats.",
-        "step": 2,
-        "verdict": "witnessed"
-      },
-      {
-        "actor": "agent",
-        "evidence": null,
-        "msg": "One edit changes the seating plan.",
-        "step": 5,
-        "verdict": "witnessed"
-      },
-      {
-        "actor": "you",
-        "evidence": null,
-        "msg": "The original report is still available.",
-        "step": 8,
-        "verdict": "witnessed"
-      }
-    ],
-    "edit": "- :GROUPS: 1\n  + :GROUPS: 2",
-    "reports": {
-      "original": "24 seats available. Short by 6.",
-      "revised": "24 seats available. Everyone fits with 9 to spare."
+  "checks": [
+    {
+      "actor": "you",
+      "evidence": null,
+      "msg": "All six virtual machines overlapped and were released.",
+      "step": 1,
+      "verdict": "proven"
     },
-    "route": "groups"
-  },
-  {
+    {
+      "actor": "code",
+      "evidence": null,
+      "msg": "Four offline pairing tests passed and all 150 file hashes matched.",
+      "step": 2,
+      "verdict": "proven"
+    },
+    {
+      "actor": "code",
+      "evidence": null,
+      "msg": "Eight screenshot links failed in the tagged source.",
+      "step": 3,
+      "verdict": "proven"
+    },
+    {
+      "actor": "team",
+      "evidence": null,
+      "msg": "The change summary and build record agree with the release.",
+      "step": 4,
+      "verdict": "proven"
+    },
+    {
+      "actor": "operations",
+      "evidence": null,
+      "msg": "Batch counts, tail latency and simultaneous capacity are separate.",
+      "step": 5,
+      "verdict": "proven"
+    }
+  ],
+  "handoff": {
     "checks": [
       {
         "actor": "you",
@@ -89,14 +170,712 @@
     "snapshots": [
       {
         "report": "0fc42f9db1f4001d5b6966b4c9479108e867056ff3d1a19263b8c73eabaaa8d8",
-        "service": 3700,
-        "shell": 4241
+        "service": 3856,
+        "shell": 3950
       },
       {
         "report": "0fc42f9db1f4001d5b6966b4c9479108e867056ff3d1a19263b8c73eabaaa8d8",
-        "service": 4279,
-        "shell": 4241
+        "service": 3956,
+        "shell": 3950
       }
     ]
-  }
-]
+  },
+  "batches": [
+    {
+      "batch": 1,
+      "elapsed_ms": 10651,
+      "guests": 20,
+      "ready_ms": [
+        116,
+        198,
+        200,
+        198,
+        115,
+        198,
+        223,
+        223,
+        313,
+        10533,
+        10533,
+        394,
+        330,
+        408,
+        409,
+        420,
+        583,
+        514,
+        514,
+        593
+      ]
+    },
+    {
+      "batch": 2,
+      "elapsed_ms": 619,
+      "guests": 20,
+      "ready_ms": [
+        192,
+        100,
+        181,
+        192,
+        192,
+        192,
+        212,
+        374,
+        387,
+        295,
+        385,
+        388,
+        398,
+        405,
+        546,
+        488,
+        578,
+        580,
+        591,
+        584
+      ]
+    },
+    {
+      "batch": 3,
+      "elapsed_ms": 10589,
+      "guests": 20,
+      "ready_ms": [
+        10480,
+        189,
+        187,
+        110,
+        190,
+        10479,
+        216,
+        287,
+        379,
+        379,
+        320,
+        390,
+        410,
+        567,
+        566,
+        495,
+        505,
+        587,
+        608,
+        669
+      ]
+    },
+    {
+      "batch": 4,
+      "elapsed_ms": 11138,
+      "guests": 20,
+      "ready_ms": [
+        184,
+        10740,
+        10740,
+        10740,
+        185,
+        10740,
+        366,
+        355,
+        447,
+        457,
+        540,
+        631,
+        643,
+        735,
+        734,
+        11084,
+        11084,
+        10920,
+        10932,
+        10931
+      ]
+    },
+    {
+      "batch": 5,
+      "elapsed_ms": 10809,
+      "guests": 20,
+      "ready_ms": [
+        190,
+        106,
+        192,
+        198,
+        194,
+        197,
+        220,
+        289,
+        303,
+        371,
+        382,
+        10641,
+        401,
+        474,
+        496,
+        543,
+        482,
+        574,
+        656,
+        655
+      ]
+    },
+    {
+      "batch": 6,
+      "elapsed_ms": 10610,
+      "guests": 20,
+      "ready_ms": [
+        192,
+        186,
+        192,
+        107,
+        181,
+        191,
+        214,
+        10557,
+        10547,
+        10548,
+        10547,
+        372,
+        407,
+        465,
+        495,
+        568,
+        588,
+        659,
+        690,
+        750
+      ]
+    },
+    {
+      "batch": 7,
+      "elapsed_ms": 10806,
+      "guests": 20,
+      "ready_ms": [
+        194,
+        10120,
+        193,
+        194,
+        193,
+        182,
+        353,
+        314,
+        389,
+        389,
+        299,
+        409,
+        418,
+        459,
+        572,
+        10632,
+        593,
+        594,
+        554,
+        651
+      ]
+    },
+    {
+      "batch": 8,
+      "elapsed_ms": 10812,
+      "guests": 20,
+      "ready_ms": [
+        10616,
+        188,
+        192,
+        10615,
+        10520,
+        191,
+        281,
+        293,
+        281,
+        384,
+        384,
+        398,
+        476,
+        486,
+        508,
+        577,
+        577,
+        609,
+        681,
+        670
+      ]
+    },
+    {
+      "batch": 9,
+      "elapsed_ms": 620,
+      "guests": 20,
+      "ready_ms": [
+        195,
+        194,
+        195,
+        117,
+        199,
+        195,
+        223,
+        363,
+        390,
+        391,
+        391,
+        390,
+        329,
+        435,
+        473,
+        575,
+        576,
+        485,
+        565,
+        534
+      ]
+    },
+    {
+      "batch": 10,
+      "elapsed_ms": 11012,
+      "guests": 20,
+      "ready_ms": [
+        198,
+        196,
+        196,
+        198,
+        113,
+        193,
+        200,
+        381,
+        389,
+        391,
+        309,
+        388,
+        309,
+        420,
+        422,
+        10874,
+        573,
+        498,
+        573,
+        10834
+      ]
+    },
+    {
+      "batch": 11,
+      "elapsed_ms": 11021,
+      "guests": 20,
+      "ready_ms": [
+        190,
+        187,
+        189,
+        181,
+        192,
+        190,
+        358,
+        294,
+        383,
+        303,
+        387,
+        389,
+        390,
+        411,
+        545,
+        565,
+        10998,
+        10986,
+        10987,
+        517
+      ]
+    },
+    {
+      "batch": 12,
+      "elapsed_ms": 622,
+      "guests": 20,
+      "ready_ms": [
+        198,
+        194,
+        198,
+        116,
+        198,
+        185,
+        225,
+        366,
+        376,
+        390,
+        386,
+        393,
+        411,
+        475,
+        561,
+        571,
+        482,
+        582,
+        604,
+        582
+      ]
+    },
+    {
+      "batch": 13,
+      "elapsed_ms": 10796,
+      "guests": 20,
+      "ready_ms": [
+        192,
+        10536,
+        193,
+        192,
+        192,
+        180,
+        271,
+        380,
+        10535,
+        10523,
+        10616,
+        371,
+        469,
+        479,
+        560,
+        581,
+        652,
+        684,
+        744,
+        775
+      ]
+    },
+    {
+      "batch": 14,
+      "elapsed_ms": 11000,
+      "guests": 20,
+      "ready_ms": [
+        196,
+        117,
+        196,
+        197,
+        197,
+        184,
+        221,
+        297,
+        389,
+        10430,
+        10443,
+        308,
+        406,
+        397,
+        406,
+        10941,
+        502,
+        592,
+        592,
+        603
+      ]
+    },
+    {
+      "batch": 15,
+      "elapsed_ms": 10824,
+      "guests": 20,
+      "ready_ms": [
+        187,
+        189,
+        188,
+        188,
+        188,
+        189,
+        283,
+        383,
+        384,
+        305,
+        385,
+        388,
+        392,
+        411,
+        569,
+        493,
+        579,
+        581,
+        501,
+        10697
+      ]
+    },
+    {
+      "batch": 16,
+      "elapsed_ms": 620,
+      "guests": 20,
+      "ready_ms": [
+        194,
+        188,
+        187,
+        194,
+        108,
+        193,
+        217,
+        358,
+        384,
+        384,
+        384,
+        383,
+        404,
+        466,
+        565,
+        580,
+        575,
+        581,
+        592,
+        578
+      ]
+    },
+    {
+      "batch": 17,
+      "elapsed_ms": 11017,
+      "guests": 20,
+      "ready_ms": [
+        190,
+        189,
+        179,
+        191,
+        191,
+        191,
+        371,
+        383,
+        386,
+        380,
+        300,
+        302,
+        391,
+        411,
+        556,
+        565,
+        10891,
+        577,
+        576,
+        586
+      ]
+    },
+    {
+      "batch": 18,
+      "elapsed_ms": 620,
+      "guests": 20,
+      "ready_ms": [
+        111,
+        192,
+        193,
+        181,
+        193,
+        194,
+        206,
+        369,
+        385,
+        305,
+        386,
+        294,
+        395,
+        482,
+        492,
+        464,
+        573,
+        573,
+        504,
+        566
+      ]
+    },
+    {
+      "batch": 19,
+      "elapsed_ms": 11027,
+      "guests": 20,
+      "ready_ms": [
+        113,
+        106,
+        202,
+        10426,
+        10426,
+        202,
+        210,
+        220,
+        304,
+        385,
+        315,
+        407,
+        407,
+        407,
+        10945,
+        592,
+        501,
+        592,
+        590,
+        693
+      ]
+    },
+    {
+      "batch": 20,
+      "elapsed_ms": 10787,
+      "guests": 20,
+      "ready_ms": [
+        200,
+        195,
+        189,
+        199,
+        199,
+        109,
+        216,
+        374,
+        10668,
+        290,
+        10668,
+        317,
+        10637,
+        396,
+        424,
+        475,
+        495,
+        526,
+        566,
+        586
+      ]
+    },
+    {
+      "batch": 21,
+      "elapsed_ms": 10795,
+      "guests": 20,
+      "ready_ms": [
+        124,
+        124,
+        203,
+        126,
+        196,
+        203,
+        313,
+        237,
+        302,
+        306,
+        306,
+        295,
+        374,
+        391,
+        414,
+        494,
+        484,
+        492,
+        564,
+        10591
+      ]
+    },
+    {
+      "batch": 22,
+      "elapsed_ms": 614,
+      "guests": 20,
+      "ready_ms": [
+        115,
+        196,
+        197,
+        195,
+        194,
+        194,
+        221,
+        309,
+        391,
+        310,
+        391,
+        309,
+        411,
+        413,
+        492,
+        481,
+        492,
+        493,
+        514,
+        515
+      ]
+    },
+    {
+      "batch": 23,
+      "elapsed_ms": 10844,
+      "guests": 20,
+      "ready_ms": [
+        180,
+        10384,
+        191,
+        191,
+        111,
+        191,
+        219,
+        10320,
+        383,
+        10302,
+        382,
+        402,
+        485,
+        474,
+        508,
+        577,
+        588,
+        609,
+        10826,
+        692
+      ]
+    },
+    {
+      "batch": 24,
+      "elapsed_ms": 10378,
+      "guests": 20,
+      "ready_ms": [
+        192,
+        107,
+        192,
+        192,
+        192,
+        10217,
+        216,
+        382,
+        382,
+        381,
+        381,
+        309,
+        399,
+        569,
+        559,
+        488,
+        487,
+        576,
+        666,
+        595
+      ]
+    },
+    {
+      "batch": 25,
+      "elapsed_ms": 10596,
+      "guests": 20,
+      "ready_ms": [
+        187,
+        10550,
+        186,
+        10550,
+        186,
+        10551,
+        295,
+        295,
+        295,
+        478,
+        467,
+        396,
+        487,
+        570,
+        650,
+        672,
+        661,
+        753,
+        752,
+        774
+      ]
+    }
+  ],
+  "barrier": [
+    {
+      "available_mib": 9919,
+      "tasks": 74
+    },
+    {
+      "available_mib": 8942,
+      "ready": 50,
+      "tasks": 274
+    },
+    {
+      "available_mib": 7968,
+      "ready": 100,
+      "tasks": 474
+    },
+    {
+      "available_mib": 9904,
+      "completed": 100,
+      "tasks": 74
+    }
+  ]
+}
