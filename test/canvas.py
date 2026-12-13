@@ -31,6 +31,16 @@ with tempfile.TemporaryDirectory(prefix='canvas-') as root, ThreadingHTTPServer(
     threading.Thread(target=model.serve_forever, daemon=True).start()
     home = Path(root)
     shutil.copytree(Path(__file__).resolve().parents[1]/'examples/offline', home/'.config/stellar')
+    with (home/'.config/stellar/init.ec.org').open('a') as file:
+        file.write("""
+#+begin_src ec
+(ns test.projects (:require [stellar.project :as project]))
+(project/register! :checkout
+ {:root "%s" :workflows {:enable {:control "test -s feature.py" :check "python3 feature.py"
+ :failure "disabled" :inputs ["feature.py"] :edit ["feature.py"] :packages ["python3"]
+ :edits [{:path "feature.py" :before "False" :after "True"}]}}})
+#+end_src
+""" % home)
     with workspace(binary,home) as (call,env):
         def git(*args):
             subprocess.run(['git',*args],cwd=root,check=True,env=env)
@@ -42,6 +52,7 @@ with tempfile.TemporaryDirectory(prefix='canvas-') as root, ThreadingHTTPServer(
         call('jobs','run','sample')
         call('prism','check','Unit suite','--','printf','%s','private-marker-$(touch injected)')
         env['STELLAR_MODEL_URL']='http://127.0.0.1:'+str(model.server_port)
+        env.update(STELLAR_ECVM_HOST='fixture', ECVM_BUILD_RELEASE='/fixture')
         server=subprocess.Popen([binary,'canvas','--no-open'],cwd=root,env=env,
                                 text=True,stdout=subprocess.PIPE)
         try:
