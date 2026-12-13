@@ -441,6 +441,10 @@ async function today(){
  const rows=await outcome('today')
  openDialog('Today',el('p',rows.length?'Across registered projects · draft only':'Start with a project and a check you trust.'))
  action('New outcome',()=>propose())
+ const issues=new Map()
+ for(const row of rows)if(row.issue)issues.set(row.issue,(issues.get(row.issue)||0)+1)
+ if(rows.length)$('#body').append(el('p',new Set(rows.map(r=>r.project)).size+' projects · '+rows.reduce((n,r)=>n+r.running,0)+' active tasks · '+rows.filter(r=>r.state==='decision').length+' decisions'))
+ for(const [reason,n] of issues)if(n>1)$('#body').append(el('p',n+' outcomes · '+reason))
  const groups=[['Needs attention',['decision','uncertain','failed','stale']],['Ready to review',['review']],['In progress',['running','queued','paused','planned']],['History',[]]]
  for(const [title,states] of groups){
   const matching=rows.filter(r=>states.length?states.includes(r.state):!groups.slice(0,3).some(g=>g[1].includes(r.state)))
@@ -509,6 +513,8 @@ async function showOutcome(id,through){
   if(['running','queued'].includes(r.state))action('Pause',()=>act('pause'))
   if(r.state==='paused')action('Resume',()=>act('resume'))
   if(['running','paused','decision','queued'].includes(r.state))action('Stop',()=>act('stop'))
+  const problem=Object.values(r.tasks).findIndex(t=>t.error)
+  if(problem!==-1)graph.children[problem].click()
   if(r.state==='review'){
    graph.children[2].click()
    if(r.current&&!r.include.length)action('Save paused workflow',async()=>{

@@ -7,10 +7,10 @@ from pathlib import Path
 import subprocess
 import sys
 from engine import change, current, db, grants, home, plan, read, rows, work
-from project import discover, require
+from project import discover, require, head
 
 
-def summary(row):
+def summary(row, heads):
     out = {
         k: row.get(k)
         for k in (
@@ -30,8 +30,17 @@ def summary(row):
     }
     out["total"] = len(row["tasks"])
     out["done"] = sum(t["state"] == "done" for t in row["tasks"].values())
-    if row["state"] in ("review", "resolved") and not current(row):
-        out["state"] = "stale"
+    out["running"] = sum(t["state"] == "running" for t in row["tasks"].values())
+    out["issue"] = next((t.get("error") for t in row["tasks"].values() if t.get("error")), None)
+    if row["state"] in ("review", "resolved"):
+        root = row["root"]
+        if root not in heads:
+            try:
+                heads[root] = head(root)
+            except (ValueError, OSError, subprocess.SubprocessError):
+                heads[root] = None
+        if row["head"] != heads[root] or (row["include"] and not current(row)):
+            out["state"] = "stale"
     return out
 
 
@@ -114,7 +123,8 @@ def main():
                 ]
     if op in ("today", "list"):
         root = None if op == "today" else discover(".")["root"]
-        return [summary(r) for r in records if not root or r["root"] == root]
+        heads = {}
+        return [summary(r, heads) for r in records if not root or r["root"] == root]
     if op == "show":
         return dict(row, current=current(row))
     if op == "patch":

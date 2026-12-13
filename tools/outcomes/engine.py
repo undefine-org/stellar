@@ -1,6 +1,6 @@
 """Immutable outcome events. Only a matching lease may commit a result."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextlib import contextmanager
 import fcntl
 import json
@@ -43,15 +43,25 @@ def db():
         conn.execute("CREATE INDEX IF NOT EXISTS by_id ON events(id,seq)")
         conn.execute("CREATE TABLE IF NOT EXISTS latest(id TEXT PRIMARY KEY,seq INTEGER,state TEXT)")
         conn.execute("CREATE INDEX IF NOT EXISTS by_state ON latest(state,seq)")
+        conn.execute("CREATE TABLE IF NOT EXISTS mobile(id TEXT PRIMARY KEY,seq INTEGER)")
         before = conn.total_changes
         with conn:
             conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+                conn.execute(
+                    "INSERT OR REPLACE INTO mobile SELECT id,max(seq) FROM events WHERE json_extract(body,'$.mobile')=1 GROUP BY id"
+                )
+                conn.execute("PRAGMA user_version=1")
+            previous = conn.execute("SELECT max(seq) FROM mobile").fetchone()
             if not conn.execute("SELECT 1 FROM latest LIMIT 1").fetchone():
                 conn.execute(
                     "INSERT OR IGNORE INTO latest SELECT id,seq,json_extract(body,'$.state') FROM events WHERE seq IN (SELECT max(seq) FROM events GROUP BY id)"
                 )
             yield conn
-        if conn.total_changes != before:
+        if (
+            conn.total_changes != before
+            and conn.execute("SELECT max(seq) FROM mobile").fetchone() != previous
+        ):
             mobile_snapshot(conn)
     finally:
         conn.close()
@@ -63,7 +73,7 @@ def mobile_snapshot(c):
         fcntl.flock(lock, fcntl.LOCK_EX)
         cards = []
         for (body,) in c.execute(
-            "SELECT body FROM latest JOIN events USING(seq) WHERE json_extract(body,'$.mobile')=1 ORDER BY seq DESC LIMIT 30"
+            "SELECT body FROM mobile JOIN events USING(seq) ORDER BY seq DESC LIMIT 30"
         ):
             r = json.loads(body)
             if r.get("mobile"):
@@ -106,6 +116,8 @@ def append(c, row, reason):
         (row["id"], row["time"], reason, json.dumps(row)),
     )
     c.execute("INSERT OR REPLACE INTO latest VALUES(?,?,?)", (row["id"], event.lastrowid, row["state"]))
+    if row.get("mobile"):
+        c.execute("INSERT OR REPLACE INTO mobile VALUES(?,?)", (row["id"], event.lastrowid))
     return row
 
 
@@ -371,7 +383,7 @@ def change(uid, version, action, value=None):
                     and r["root"] == row["root"]
                     and r["workflow"] == row["workflow"]
                     and r["tree"] == row["tree"]
-                    for r in rows(c)
+                    for r in rows(c, ACTIVE)
                 ),
                 "This workflow already has an active attempt on that tree.",
             )
@@ -480,7 +492,7 @@ def work(capacity=4):
         except BlockingIOError:
             return
         with db() as c:
-            for row in rows(c):
+            for row in rows(c, ACTIVE):
                 if row["state"] in ("running", "paused", "queued") and any(
                     t["state"] == "running" for t in row["tasks"].values()
                 ):
@@ -535,4 +547,4 @@ def work(capacity=4):
                             if not rows(c, ("queued", "running")):
                                 fcntl.flock(lock, fcntl.LOCK_UN)
                                 return
-                    time.sleep(0.15)
+                    wait(running, timeout=0.25, return_when=FIRST_COMPLETED)

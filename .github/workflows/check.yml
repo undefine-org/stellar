@@ -12,6 +12,8 @@ jobs:
       - run: nix flake check --no-build
       - run: nix build .#stellar
       - run: nix develop --command test/check.sh "$PWD/result/bin/stellar"
+      - name: Exercise fleet admission across eight simulated projects
+        run: python3 test/outcome-fleet.py 100
       - run: nix build .#stellar-desktop -o result-desktop
       - run: python3 test/ecwm.py "$PWD/result-desktop/bin/stellar"
       - run: nix build --no-link .#stellar-ecvm .#enchant-sdk .#loom .#loom-workspace
