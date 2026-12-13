@@ -10588,6 +10588,7 @@ never reopened twice; tabs you closed yourself are never in the record.")
         prompt (join " " (rest args))]
     (try
       (case cmd
+        "check" (rpc-call! session (harness/check-session (second args) (ec.sys/cwd) (drop 2 args)))
         "review"
         (let [cwd (ec.sys/cwd)]
           (if (= ["review" "run"] (vec args))

@@ -1,48 +1,14 @@
-;; stellar.core.harness — Native Enchant Harness & Async LLM Runtime (zero BEAM, zero subprocesses)
-;;
-;; Unified upstream Enchant Native module combining:
-;;   - Non-blocking TCP HTTP client for OpenAI-compatible providers (DeepSeek / OpenRouter / local gateway)
-;;   - Fast structured JSON micro-calls (tab titles, 1-line summaries, 1-tap reply chips, thread briefs)
-;;   - Full `.bl.org` agentic harness turns (`copilot-turn-async!`) that extract and evaluate
-;;     `#+begin_src enchant` cells live in-process against the host VM.
-;;
-;; Event-loop integration (for loom-mux, workbench, etc.):
-;;   1. Include `(stellar.core.harness/pending-fds)` in your `ec.pty/poll` extra-fds list.
-;;   2. For each ready fd in `(stellar.core.harness/pending-fds)`, call `(stellar.core.harness/drain-fd! fd)`.
-
-(ns stellar.core.harness)
+;; Stellar owns provider policy, prompts and explicit session plans.
+;; Enchant owns HTTP, completion parsing and the asynchronous descriptor pool.
+(ns stellar.core.harness
+  (:require [ec.dev.tools.agent.harness :as native]))
 
 (def *model* (atom {}))
-(def *pending-fds* (atom {}))
+
 
 (defn- env-or [k fallback]
   (let [v (try (ec.sys/env k) (catch _ nil))]
     (if (and (string? v) (> (count v) 0)) v fallback)))
-
-(defn- now-ms []
-  (ec.lang.time/system-time :millisecond))
-
-(defn- parse-int-safe [s default-val]
-  (if (int? s)
-    s
-    (if (and (string? s) (> (count s) 0))
-      (let [p (try (Integer/parse (trim s) 10) (catch _ nil))]
-        (cond
-          (int? p) p
-          (and (tuple? p) (int? (elem p 0))) (elem p 0)
-          :else default-val))
-      default-val)))
-
-(defn parse-http-url [u]
-  (let [s (str (or u ""))
-        no-scheme (if (starts-with? s "http://") (subs s 7 (count s)) s)
-        slash-idx (index-of no-scheme "/")
-        hostport (if (and (some? slash-idx) (>= slash-idx 0)) (subs no-scheme 0 slash-idx) no-scheme)
-        path (if (and (some? slash-idx) (>= slash-idx 0)) (subs no-scheme slash-idx (count no-scheme)) "")
-        col-idx (index-of hostport ":")
-        host (if (and (some? col-idx) (>= col-idx 0)) (subs hostport 0 col-idx) hostport)
-        port (if (and (some? col-idx) (>= col-idx 0)) (parse-int-safe (subs hostport (+ col-idx 1) (count hostport)) 80) 80)]
-    {:host host :port port :path path}))
 
 (defn default-provider
   "Resolve the default LLM provider from environment (prefers local service-gateway DeepSeek)."
@@ -55,178 +21,32 @@
            :max-tokens 128}
           @*model* overrides)))
 
-(defn content-of
-  "Extract assistant text from a chat-completions JSON string.
-   Returns {:ok text} | {:error {:truncated usage}} | {:error reason}."
-  [json-str]
-  (let [parsed (try (ec.data.codec.json/decode json-str) (catch _ nil))]
-    (if (not (map? parsed))
-      {:error "invalid-json"}
-      (let [choices (get parsed "choices")]
-        (if (or (nil? choices) (not (sequential? choices)) (= (count choices) 0))
-          {:error (or (get parsed "error") "no-choices")}
-          (let [ch0 (first choices)
-                msg (when (map? ch0) (get ch0 "message"))
-                txt (when (map? msg) (get msg "content"))
-                reason (when (map? ch0) (get ch0 "finish_reason"))]
-            (cond
-              (and (string? txt) (> (count (trim txt)) 0))
-              {:ok txt}
+(defn parse-http-url [url] (native/parse-http-url (or url "")))
+(defn extract-http-json [raw] (native/extract-http-json raw))
+(defn parse-json-from-text [text] (native/parse-json-from-text text))
+(defn clean-short-title [text] (native/clean-short-title text))
+(defn pending-fds [] (native/pending-fds))
+(defn drain-fd! [fd] (native/drain-fd! fd))
 
-              (= reason "length")
-              {:error {:truncated (get parsed "usage")}}
+(defn configured? [provider]
+  (starts-with? (or (:base-url provider) "") "http://"))
 
-              :else
-              {:error "empty-content"})))))))
-
-(defn extract-http-json
-  "Extract the JSON object body from a raw HTTP/1.1 response (handles chunked bodies)."
-  [http-resp]
-  (let [sep (index-of http-resp "\r\n\r\n")]
-    (if (or (nil? sep) (< sep 0))
-      nil
-      (let [body (subs http-resp (+ sep 4) (count http-resp))
-            o-idx (index-of body "{")]
-        (if (and (some? o-idx) (>= o-idx 0))
-          (subs body o-idx (count body))
-          nil)))))
-
-(defn parse-json-from-text
-  "Extract and decode the first JSON object from model text (handles ```json fences)."
-  [text]
-  (let [s (str (or text ""))
-        o-idx (index-of s "{")]
-    (if (or (nil? o-idx) (< o-idx 0))
-      nil
-      (let [sub (subs s o-idx (count s))
-            ;; Find last '}'
-            r-idx (loop [i (- (count sub) 1)]
-                    (if (< i 0)
-                      -1
-                      (if (= (subs sub i (+ i 1)) "}") i (recur (- i 1)))))]
-        (if (>= r-idx 0)
-          (try (ec.data.codec.json/decode (subs sub 0 (+ r-idx 1))) (catch _ nil))
-          nil)))))
-
-(defn clean-short-title [raw]
-  (let [s1 (trim (or (first (String/split (str (or raw "")) "\n")) ""))
-        n (count s1)
-        s2 (loop [a 0 b n]
-             (if (>= a b)
-               ""
-               (let [ch-a (subs s1 a (+ a 1))
-                     ch-b (subs s1 (- b 1) b)
-                     strip-l? (or (= ch-a "\"") (= ch-a "'") (= ch-a "`") (= ch-a " "))
-                     strip-r? (or (= ch-b "\"") (= ch-b "'") (= ch-b "`") (= ch-b ".") (= ch-b ",") (= ch-b ";") (= ch-b ":") (= ch-b "!") (= ch-b " "))]
-                 (cond
-                   strip-l? (recur (+ a 1) b)
-                   strip-r? (recur a (- b 1))
-                   :else (subs s1 a b)))))]
-    (if (> (count s2) 22) (subs s2 0 22) s2)))
-
-(defn- build-http-post [prov messages]
-  (let [u (parse-http-url (:base-url prov))
-        body (ec.data.codec.json/encode {:model (:model prov)
-                              :max_tokens (or (:max-tokens prov) 128)
-                              :temperature (or (:temperature prov) 0.2)
-                              :messages messages})
-        req (str "POST " (:path u) "/chat/completions HTTP/1.1\r\n"
-                 "Host: " (:host u) ":" (:port u) "\r\n"
-                 "Content-Type: application/json\r\n"
-                 "Authorization: Bearer " (:api-key prov) "\r\n"
-                 "Connection: close\r\n"
-                 "Content-Length: " (ec.str/byte-size body) "\r\n\r\n"
-                 body)]
-    {:url u :req req}))
-
-;; ── Async Non-Blocking Event-Loop Engine ─────────────────────────────────────
-
-(defn pending-fds
-  "Return vector of active in-flight LLM socket fds for inclusion in `ec.pty/poll`."
-  []
-  (vec (keys @*pending-fds*)))
-
-(defn submit-async!
-  "Open a non-blocking HTTP request to `prov` with `messages`, registering `on-done`
-   (fn [res] ...) to be invoked when the response completes inside `drain-fd!`."
-  [prov messages on-done]
-  (let [{:keys [url req]} (build-http-post prov messages)]
-    (try
-      (let [_ (when-not (starts-with? (:base-url prov) "http://") (throw "Configure a compatible HTTP endpoint"))
-            fd (ec.tcp/connect (:host url) (:port url))]
-        (ec.unix/write fd req)
-        (swap! *pending-fds* assoc fd {:buf "" :on-done on-done :start (now-ms)})
-        fd)
-      (catch e
-        (try (on-done {:error (str e)}) (catch _ nil))
-        nil))))
-
-(defn drain-fd!
-  "Read available bytes from a ready harness socket fd. When complete, closes fd
-   and invokes its `:on-done` callback with `{:ok text}` or `{:error ...}`."
-  [fd]
-  (let [entry (get @*pending-fds* fd)]
-    (when entry
-      (let [chunk (try (ec.unix/read fd 16384) (catch _ :closed))]
-        (cond
-          (or (= chunk :closed) (= chunk :eof) (nil? chunk))
-          (let [jstr (extract-http-json (:buf entry))
-                res (if jstr (content-of jstr) {:error "incomplete-http"})]
-            (try (ec.unix/close fd) (catch _ nil))
-            (swap! *pending-fds* dissoc fd)
-            (try ((:on-done entry) res) (catch _ nil)))
-
-          :else
-          (let [nbuf (str (:buf entry) (str chunk))
-                jstr (extract-http-json nbuf)
-                res (when jstr (content-of jstr))]
-            (if (and res (:ok res))
-              (do
-                (try (ec.unix/close fd) (catch _ nil))
-                (swap! *pending-fds* dissoc fd)
-                (try ((:on-done entry) res) (catch _ nil)))
-              (swap! *pending-fds* assoc-in [fd :buf] nbuf))))))))
-
-;; ── Synchronous Convenience API (CLI / REPL / Scripts) ───────────────────────
+(defn submit-async! [provider messages done]
+  (if (configured? provider)
+    (native/submit-async! provider messages done)
+    (do (try (done {:error "No HTTP model configured."}) (catch _ nil)) nil)))
 
 (defn chat!
-  "Synchronous chat completion using native `ec.tcp/connect` + `ec.pty/poll`."
   ([messages] (chat! (default-provider) messages))
-  ([prov messages]
-   (let [{:keys [url req]} (build-http-post prov messages)]
-     (try
-       (let [_ (when-not (starts-with? (:base-url prov) "http://") (throw "Configure a compatible HTTP endpoint"))
-            fd (ec.tcp/connect (:host url) (:port url))]
-         (ec.unix/write fd req)
-         (let [raw (loop [acc "" iters 0]
-                     (if (>= iters 60)
-                       acc
-                       (let [ev (ec.pty/poll [] [fd] 200)]
-                         (if (= (count (:fds ev)) 0)
-                           (recur acc (+ iters 1))
-                           (let [c (try (ec.unix/read fd 16384) (catch _ :closed))]
-                             (cond
-                               (or (= c :closed) (= c :eof)) acc
-                               (nil? c) (recur acc (+ iters 1))
-                               :else
-                               (let [nacc (str acc (str c))
-                                     jstr (extract-http-json nacc)
-                                     r (when jstr (content-of jstr))]
-                                 (if (and r (:ok r)) nacc (recur nacc (+ iters 1))))))))))]
-           (try (ec.unix/close fd) (catch _ nil))
-           (let [jstr (extract-http-json raw)]
-             (if jstr (content-of jstr) {:error "no-response"}))))
-       (catch e {:error (str e)})))))
+  ([provider messages]
+   (if (configured? provider) (native/chat! provider messages)
+       {:error "No HTTP model configured."})))
 
 (defn ask-json!
-  "Synchronous structured JSON query."
   ([prompt] (ask-json! (default-provider {:max-tokens 160}) prompt))
-  ([prov prompt]
-   (let [res (chat! prov [{:role "user" :content prompt}])]
-     (if (:ok res)
-       (let [m (parse-json-from-text (:ok res))]
-         (if (map? m) {:ok m} {:error "json-parse-failed" :raw (:ok res)}))
-       res))))
+  ([provider prompt]
+   (if (configured? provider) (native/ask-json! provider prompt)
+       {:error "No HTTP model configured."})))
 
 ;; ── Unlock 1 & 2: Unified Pane Triage (Title + 1-Line Summary + Reply Chips) ─
 
@@ -453,7 +273,7 @@
 
 ;; Prism uses typed plans. A completion proposes data, never shell commands.
 (defn attention [tabs runs]
-  (let [waiting (filterv #(contains? #{ "blocked" "stuck" "failed"} (:state %)) tabs)
+  (let [waiting (filterv #(contains? #{"blocked" "stuck" "failed"} (:state %)) tabs)
         failed (filterv #(contains? #{"FAILED" "REVIEW" "UNCERTAIN"} (:state %)) runs)
         active (count (filter #(= "working" (:state %)) tabs))
         first-run (first failed)
@@ -470,12 +290,16 @@
    {:name "Diff size" :cmd "git --no-pager -c core.fsmonitor=false diff --no-ext-diff --no-textconv --stat HEAD"}
    {:name "Whitespace" :cmd "git --no-pager -c core.fsmonitor=false diff --no-ext-diff --no-textconv --check HEAD"}])
 
+(defn check-session [label cwd argv]
+  ;; Pass argv directly. Neither labels nor command arguments are shell source.
+  (when (or (empty? label) (empty? argv)) (throw "Usage: stellar prism check NAME -- PROGRAM [ARGS]"))
+  {:op "new-tab" :name label :cwd cwd :focus false :cmd "/bin/sh"
+   :args (into ["-c" (str "printf '\\033]133;C\\007'; \"$@\""
+                           "; rc=$?; printf '\\n%s finished (exit %s)\\n\\033]133;D;%s\\007' \"$0\" \"$rc\" \"$rc\"; exec /bin/sh -i")
+                label] argv)})
+
 (defn review-session [step cwd]
-  ;; Fixed commands only. No prompt, file name or model output enters the script.
-  {:op "new-tab" :name (:name step) :cwd cwd :focus false :cmd "/bin/sh"
-   :args ["-c" (str "printf '\\033]133;C\\007'; " (:cmd step)
-                    "; rc=$?; printf '\\n%s finished (exit %s)\\n\\033]133;D;%s\\007' \"$0\" \"$rc\" \"$rc\"; exec /bin/sh -i")
-          (:name step)]})
+  (check-session (:name step) cwd ["/bin/sh" "-c" (:cmd step)]))
 
 (defn propose-display! [request settings]
   (ask-json!
