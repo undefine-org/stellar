@@ -2,7 +2,7 @@
 
 13 December 2026 · x86-64 Linux · AGPL-3.0-only
 
-[Try the interactive book](https://undefine-org.github.io/stellar/) or run the
+[Try the interactive book](https://undefine-org.github.io/stellar/journal.html) or run the
 same exercise with two actual offline workers on a machine with Nix flakes.
 
 ```sh

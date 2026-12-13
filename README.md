@@ -2,7 +2,7 @@
 
 **The programmable environment in which people and agents work together.**
 
-Open [A seat for everyone](https://undefine-org.github.io/stellar/) in your browser, read the [executable book](research/2612-stellar-together.ec.org) or run
+Try the [interactive demo](https://undefine-org.github.io/stellar/), open [A seat for everyone](https://undefine-org.github.io/stellar/journal.html), read the [executable book](research/2612-stellar-together.ec.org) or run
 `nix run .#stellar -- tour` from the checkout. Decide how to seat thirty
 people in a room with twenty-four chairs. The book itself runs the helper.
 
