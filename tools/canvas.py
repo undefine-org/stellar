@@ -68,6 +68,13 @@ def dispatch(req):
         board['folder']=Path.cwd().name
         board['model']=bool(os.getenv('STELLAR_MODEL_URL') or os.getenv('DEEPSEEK_BASE_URL'))
         return board
+    if op=='project':
+        status=subprocess.run(['git','--no-pager','--no-optional-locks','-c','core.fsmonitor=false',
+                               'status','--short','--branch','--ignore-submodules=all'],
+                              capture_output=True, text=True, errors='replace', timeout=10)
+        if status.returncode:
+            raise ValueError('Start stellar canvas in the Git checkout you want to inspect.')
+        return dict(ok=True,summary=status.stdout[:16000])
     if op=='plan':
         return prism('review')
     if op=='review' and args==['run']:

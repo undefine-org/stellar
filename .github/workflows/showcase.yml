@@ -30,6 +30,10 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.66.0
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME="$(command -v google-chrome)" \
             SCREENSHOTS=dist/screens node test/site.cjs
+      - name: Drive Prism in a private checkout with a loopback model
+        run: |
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME="$(command -v google-chrome)" \
+            python3 test/canvas.py "$PWD/result/bin/stellar"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

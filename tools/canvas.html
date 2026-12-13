@@ -49,7 +49,11 @@ h3{font-size:15px}p{margin:8px 0 14px;overflow-wrap:anywhere}
 aside{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:22px;touch-action:pan-y}
 section{padding:18px 0;border-top:1px solid var(--line)}
 #prompt,textarea,select,input{background:var(--bg);border:1px solid var(--line);border-radius:11px;width:100%;padding:10px}
-#prompt{display:block;resize:vertical;min-height:76px}
+#pinned{margin-bottom:12px}#viewPin{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog:has(.compare){width:min(1150px,96%)}
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:14px}
+.compare>div{min-width:0}
+#next{margin:0 0 12px}#prompt{display:block;resize:vertical;min-height:76px}
 .chips button{font-size:12px;padding:6px 9px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
 label{font-size:12px;color:var(--hint)}select,input{display:block;margin-top:4px;font-size:14px;color:var(--ink)}
@@ -95,7 +99,9 @@ dialog::backdrop{background:#03050bbd}
 <aside>
 <div class="spread"><h2><span class="logo">✦</span> Prism</h2><small id="mode">On this device</small></div>
 <div id="attention" aria-live="polite"></div>
-<textarea id="prompt" aria-label="Ask Prism" placeholder="What needs me? Try a light theme with urgent sessions first…"></textarea>
+<nav id="next"><button id="jump" class="primary">Inspect failure</button><button id="search">Find work · Ctrl K</button><button id="project">Git summary</button></nav>
+<div class="spread" id="pinned" hidden><button id="viewPin"></button><button id="clearPin">Unpin</button></div>
+<textarea id="prompt" aria-label="Ask Prism" placeholder="Try “find tests”, “what failed?” or “light theme and rail 32”…"></textarea>
 <nav><button id="ask" class="primary">Ask Prism ↵</button><button id="model" hidden>Ask model…</button></nav>
 <nav class="chips"><button data-prompt="What needs me?">Catch me up</button><button data-prompt="focus mode">Focus mode</button><button data-prompt="projects by name">A–Z projects</button><button data-prompt="show history">History</button></nav>
 <p id="message" role="status"></p>
@@ -128,9 +134,11 @@ dialog::backdrop{background:#03050bbd}
 <script>
 const $=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s))
 const panel=$('dialog'),surface=$('#surface'),world=$('#world')
-const token=location.hash.slice(1)
+const token=location.hash.slice(1)||sessionStorage.getItem('stellar')
+if(token)sessionStorage.setItem('stellar',token)
 history.replaceState(null,'',location.pathname)
 let state,polling=false,editing=false,layout,drag,z=1,zoom=1,x=0,y=0,toastTimer
+let changedLayout=false
 const cards=all('article')
 function el(tag,text,cls){
  const node=document.createElement(tag)
@@ -182,6 +190,7 @@ function arrange(){
  x=y=0;zoom=1;place()
 }
 function fit(){
+ if(!surface.clientWidth)return
  const boxes=Object.values(dimensions())
  const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]))
  const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top
@@ -193,6 +202,7 @@ function scale(next,a=surface.clientWidth/2,b=surface.clientHeight/2){
  x=a-(a-x)*next/zoom;y=b-(b-y)*next/zoom;zoom=next;place()
 }
 function move(card,a,b){
+ changedLayout=true
  const bound=n=>Math.min(5000,Math.max(0,Math.round(n)))
  card.style.left=bound(a)+'px';card.style.top=bound(b)+'px'
 }
@@ -231,10 +241,12 @@ bind('keep',async()=>{
 bind('mobile',()=>{
  const map=$('main').classList.toggle('map')
  $('#mobile').textContent=map?'Prism':'Canvas'
- if(map)fit()
+ if(map&&!layout.value&&!surface.dataset.stacked&&!changedLayout){surface.dataset.stacked=1;stack()}
+ function stack(){cards.forEach((c,i)=>position(c,[12,12+i*266,Math.max(280,surface.clientWidth-24),248]));zoom=1;x=y=0;place()}
 })
 bind('keys',()=>openDialog('Move around',el('p','Drag a title or focus it and use the arrow keys. Drag a lower corner to resize. Drag empty space to pan and scroll to zoom.'),el('p','F fits every panel. / focuses Prism. R refreshes. Save layout keeps panel positions only.')))
 document.onkeydown=e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!panel.open){e.preventDefault();findWork();return}
  if(e.ctrlKey||e.metaKey||e.altKey||panel.open||e.target.matches('input,textarea,select'))return
  if(e.key==='/'){e.preventDefault();$('#prompt').focus()}
  if(e.key==='f')fit()
@@ -245,7 +257,7 @@ function changes(from,to){
  return Object.keys(names).filter(k=>from[k]!==to[k]).map(k=>names[k]+'   '+from[k]+' → '+to[k]).join('\n')||'Already live'
 }
 function list(id,rows,empty,render){
- const card=$('#'+id),box=card.querySelector('.list'),key=JSON.stringify(rows)
+ const card=$('#'+id),box=card.querySelector('.list'),key=JSON.stringify([id==='sessions'?state.active:null,rows])
  if(box.dataset.key===key)return
  box.dataset.key=key
  card.querySelector('small').textContent=rows.length
@@ -259,11 +271,37 @@ function item(title,status,subtitle,click){
  if(subtitle)b.append(el('span',subtitle))
  return b
 }
+let pin
+function evidence(title,text){
+ const current={title,text}
+ action('Pin snapshot',()=>{
+  pin=current
+  $('#pinned').hidden=false
+  $('#viewPin').textContent='Pinned · '+title
+  panel.close()
+  notify('Open another session or report to compare.')
+ })
+ if(pin)action('Compare with '+pin.title,()=>{
+  const pair=el('div','','compare')
+  for(const sample of [pin,current]){
+   const box=el('div')
+   box.append(el('h3',sample.title),el('pre',sample.text))
+   pair.append(box)
+  }
+  openDialog('Compare snapshots',pair)
+  if(state.model)action('Ask about differences…',()=>modelDialog(
+   'What changed? Cite evidence and suggest a verification step.\n'+
+   [pin,current].map(s=>s.title+'\n'+s.text.slice(-3200)).join('\n\n')))
+ })
+}
+bind('viewPin',()=>openDialog(pin.title+' · snapshot',el('pre',pin.text)))
+bind('clearPin',()=>{pin=null;$('#pinned').hidden=true})
 async function session(tab){
  const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',[tab.id])).content
  openDialog(tab.name,el('p',[tab.project,tab.state].filter(Boolean).join(' · ')),el('pre',text||'No output yet.'))
  action('Focus in terminal',async()=>{await rpc('focus',[tab.id]);panel.close();await refresh()})
  action('Refresh output',()=>session(tab))
+ if(text&&tab.state!=='work')evidence(tab.name,text)
  if(state.model&&tab.state!=='work')action('Ask about output…',()=>modelDialog('Explain the likely problem and how to verify the next step.\n\n'+text.slice(-4000)))
 }
 async function report(run){
@@ -271,6 +309,7 @@ async function report(run){
  openDialog(run.title||run.job,el('p',run.id+' · '+data.state),
    el('pre',data.report||'No report yet.'),el('h3','Events'),
    el('pre',data.events.map(e=>[e.a,e.v,e.reason].filter(Boolean).join(' ')).join('\n')))
+ if(data.report)evidence(run.title||run.job,data.report)
  if(state.model)action('Summarize…',()=>modelDialog('Summarize this report and list decisions for me.\n'+(data.report||'').slice(0,4000)))
 }
 function describeJob(row){
@@ -287,11 +326,14 @@ function paint(board){
  $('#folder').textContent=board.folder
  $('#model').hidden=!board.model
  $('#attention').textContent=board.attention.summary
+ const a=board.attention
+ $('#jump').hidden=!(a.tab||a.run)
+ $('#jump').textContent=a.tab?'Inspect session':'Inspect report'
  $('#revision').textContent='Revision '+board.tx
  $('#undo').disabled=!board.undo||!!pending
  $('#save').disabled=!!pending||!board.path||!!board.warning||changes(live,board.saved||{})==='Already live'
  $('#live').textContent=board.warning||(!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Keep on startup writes a separate Prism file.')
- $('#form').textContent=board.history.find(e=>!['preview','save'].includes(e.kind))?.code||''
+ $('#form').textContent=board.code
  if(!editing||previous?.ticket!==board.ticket){
   $('#theme').value=live.theme;$('#rail').value=live.rail
   $('#projects').value=live.projects;$('#order').value=live.sessions
@@ -309,7 +351,7 @@ function paint(board){
   return row
  })
  list('jobs',board.jobs||[],'No agenda. Run stellar init-config, then add jobs in your init file.',j=>item(j.title||j.id,j.state,j.live+' running · limit '+j.limit,()=>describeJob(j)))
- list('runs',board.runs,'Completed checks and agent reports will appear here.',r=>item(r.title||r.job,r.state,r.job+' · '+r.id,()=>report(r)))
+ list('runs',board.runs,'Reports appear here when jobs run. Terminal checks appear in Sessions.',r=>item(r.title||r.job,r.state,r.job+' · '+r.worker,()=>report(r)))
  list('timeline',board.history,'No edits yet.',e=>item('#'+e.tx+' · '+e.kind,new Date(e.at).toLocaleTimeString(),e.values.theme+' · rail '+e.values.rail+' · '+e.values.sessions,()=>timeTravel(e)))
 }
 let generation=0
@@ -326,6 +368,7 @@ async function mutate(op,args,notice){
  editing=false
  await refresh()
  $('#message').textContent=notice||''
+ if(state.pending)$('#candidate').scrollIntoView({block:'nearest'})
  if(result.ticket!==state.ticket)notify('Another edit arrived. Review the latest settings.')
 }
 bind('refresh',refresh)
@@ -340,8 +383,35 @@ async function review(){
  })
 }
 bind('review',review)
-async function ask(){
- const query=$('#prompt').value.trim()
+function findWork(initial=''){
+ const input=el('input'),results=el('div','','list')
+ input.placeholder='Filter sessions, jobs or reports…'
+ input.value=initial
+ const rows=[
+  ...state.tabs.map(t=>['Session',t.name,t.state,t.project,()=>session(t)]),
+  ...(state.jobs||[]).map(j=>['Job',j.title||j.id,j.state,j.id,()=>describeJob(j)]),
+  ...state.runs.map(r=>['Report',r.title||r.job,r.state,r.id,()=>report(r)])]
+ function filter(){
+  const words=input.value.toLowerCase().trim().split(/\s+/)
+  const matches=rows.filter(r=>words.every(w=>r.slice(0,4).join(' ').toLowerCase().includes(w)))
+  results.replaceChildren(...matches.map(([kind,title,status,id,go])=>item(title,status,[kind,id].filter(Boolean).join(' · '),go)))
+  if(!matches.length)results.append(el('p','No matches. Try a project name or “failed”.'))
+ }
+ input.oninput=filter
+ input.onkeydown=e=>{if(e.key==='Enter')results.querySelector('button')?.click()}
+ openDialog('Find work',input,results)
+ filter();input.focus()
+}
+bind('search',()=>findWork())
+async function project(){
+ const {summary}=await rpc('project')
+ openDialog('Working tree · '+state.folder,el('pre',summary))
+ action('Review changes',review)
+}
+bind('project',project)
+bind('jump',()=>ask('what needs me'))
+async function ask(request){
+ const query=typeof request==='string'?request:$('#prompt').value.trim()
  if(!query)return
  const q=query.toLowerCase()
  if(/what needs|catch me up|blocker|what failed/.test(q)){
@@ -351,7 +421,9 @@ async function ask(){
   if(tab)await session(tab)
   else if(run)await report(run)
   else $('#message').textContent=a.summary
- }else if(/^(review|check)( my)? (changes|diff|code)/.test(q))await review()
+ }else if(/^(find|open|search)\b/.test(q))findWork(query.replace(/^\S+\s*/,''))
+ else if(/what changed|git status|git summary/.test(q))await project()
+ else if(/^(review|check)( my)? (changes|diff|code)/.test(q))await review()
  else if(/^(show )?(history|time travel)$/.test(q))await timeTravel(state.history[0])
  else if(/^doc /.test(q))await docs(query.slice(4))
  else if(q==='help')$('#message').textContent='Try “review my changes”, “what needs me?”, “urgent sessions first”, “rail 30”, or “doc stellar.core/tune!”.'
@@ -383,16 +455,26 @@ async function timeTravel(entry){
  const ticket=state.ticket
  const tx=el('input'),at=el('input'),out=el('pre')
  tx.value=entry.tx;at.value=entry.at
- const show=async()=>{
-  const query=await rpc('at',[tx.value,at.value])
-  out.textContent=JSON.stringify(query.world,null,2)
- }
- openDialog('Time travel',el('p','Inspect what was known at a revision and running at a given time. Only Restore changes the live workspace.'),el('h3','Known through revision'),tx,el('h3','Effective at Unix milliseconds'),at,out)
- action('Inspect',show)
- action('Restore live state of #'+entry.tx,async()=>{
-  await mutate('restore',[String(entry.tx),ticket],'Restored as a new revision.')
+ let seq=0
+ openDialog('Time travel',el('p','Compare a past workspace with this one. Preview it before applying.'),el('h3','Known through revision'),tx,el('h3','Effective at Unix milliseconds'),at,out)
+ const preview=button('Preview these settings',async()=>{
+  await mutate('set',[JSON.stringify(selected),ticket],'Review the differences before applying.')
   panel.close()
+  $('#candidate').scrollIntoView({block:'nearest'})
  })
+ let selected
+ function reset(){seq++;selected=null;preview.disabled=true;out.textContent='Inspect to compare.'}
+ const show=async()=>{
+  reset()
+  const id=seq,query=await rpc('at',[tx.value,at.value])
+  if(id!==seq)return
+  selected=query.world?.live
+  out.textContent=selected?changes(state.live,selected)+'\n\n'+JSON.stringify(query.world,null,2):'No live workspace at that time.'
+  preview.disabled=!selected||changes(state.live,selected)==='Already live'
+ }
+ tx.oninput=at.oninput=reset
+ action('Inspect',show)
+ $('#actions').append(preview)
  await show()
 }
 bind('time',()=>timeTravel(state.history[0]))
@@ -403,8 +485,12 @@ function modelDialog(text){
   $('#actions').replaceChildren()
   const progress=el('p','Asking your model…');$('#body').append(progress)
   try{
-   if(op==='model'){await mutate('model',[field.value]);panel.close()}
-   else{const result=await rpc('advise',[field.value]);progress.replaceWith(el('pre',result.answer))}
+   if(op==='model'){await mutate('model',[field.value]);if(field.isConnected)panel.close()}
+   else{
+    const result=await rpc('advise',[field.value])
+    progress.replaceWith(el('pre',result.answer))
+    if(field.isConnected)action('Follow up',()=>modelDialog(field.value+'\n\nPrism: '+result.answer+'\n\n'))
+   }
   }catch(e){progress.textContent=e.message}
  }
  action('Ask for advice',()=>send('advise'))

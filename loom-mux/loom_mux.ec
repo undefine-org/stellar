@@ -7485,7 +7485,10 @@ mv -f \"$file.tmp\" \"$file\""
                     (let [tabs (tabs-summary)
                           runs (vec (take 30 (:runs (stellar.core.jobs/job-command ["runs"]))))]
                       (assoc (prism-command! ["show"]) :tabs tabs
-                             :active (:active-tab @*state*) :attention (harness/attention tabs runs)
+                             :active (or (when (= :stage (get-in @*state* [:work :focus]))
+                                           (get-in (work-staged-entry @*state*) [:tab :id]))
+                                         (:active-tab @*state*))
+                             :attention (harness/attention tabs runs)
                              :jobs (:jobs (stellar.core.jobs/job-command ["settings"]))
                              :runs runs))
                     (prism-command! args))]
