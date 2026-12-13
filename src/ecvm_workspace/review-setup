@@ -1,0 +1,16 @@
+set -eu
+mkdir review
+for fonts in /nix/store/*-dejavu-fonts-2.*/share/fonts; do
+    if test -d "$fonts"; then
+        echo "<fontconfig><dir>$fonts</dir><cachedir>/tmp/fonts</cachedir></fontconfig>" >/tmp/review-fonts.conf
+    fi
+done
+cd review
+git init -q
+hash=$(git index-pack ../review.pack)
+ln -s /work/review.pack .git/objects/pack/pack-$hash.pack
+mv ../review.idx .git/objects/pack/pack-$hash.idx
+cp ../boundary .git/shallow
+git branch review-base "$2"
+git checkout -q --detach "$1"
+git status --short

@@ -1,0 +1,13 @@
+#+title: Saturday workshop
+
+* ACTIVE Check the seating plan
+SCHEDULED: <2099-01-01 Thu 08:00>
+:PROPERTIES:
+:ID: seating
+:AGENT: count-seats
+:PEOPLE: 30
+:SEATS: 24
+:GROUPS: 1
+:MAX_LIVE: 1
+:END:
+Everyone needs a seat. Assume equal groups. Leave the decision to the organizer.

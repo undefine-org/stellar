@@ -1,0 +1,45 @@
+--- a/enchant-native/src/wl_ec.rs
++++ b/enchant-native/src/wl_ec.rs
+@@ -1998,8 +1998,8 @@
+ 
+         "ec.gfx/blit-shm" => {
+             // (fb pool-id offset sw sh stride fmt dx dy cx cy cw ch)
+-            if args.len() != 13 {
+-                return Err("ec.gfx/blit-shm expects 13 args".into());
++            if args.len() != 13 && args.len() != 15 {
++                return Err("ec.gfx/blit-shm expects 13 args plus optional destination dimensions".into());
+             }
+             let fid = as_i64(&args[0], "ec.gfx/blit-shm")?;
+             let pid = as_i64(&args[1], "ec.gfx/blit-shm")?;
+@@ -2024,6 +2024,31 @@
+                 let clip_x1 = (cx + cw).min(fb.w as i64);
+                 let clip_y1 = (cy + ch).min(fb.h as i64);
+                 let opaque = fmt == 1; // WL_SHM_FORMAT_XRGB8888 = 1, ARGB8888 = 0
++                // Optional destination size for the Loom overview. Sample only
++                // the clipped destination and validate the entire source first.
++                if args.len() == 15 {
++                    let dw = as_i64(&args[13], "ec.gfx/blit-shm")?;
++                    let dh = as_i64(&args[14], "ec.gfx/blit-shm")?;
++                    if sw == 0 || sh == 0 || sw > 65536 || sh > 65536
++                        || !(1..=65536).contains(&dw) || !(1..=65536).contains(&dh)
++                        || stride < sw * 4 || offset > psize || sw * 4 > psize - offset
++                        || sh - 1 > (psize - offset - sw * 4) / stride
++                    {
++                        return Ok(Some(Value::bool(false)));
++                    }
++                    for y in clip_y0.max(dy)..clip_y1.min(dy.saturating_add(dh)) {
++                        let sy = (y - dy) as usize * sh / dh as usize;
++                        let row = offset + sy * stride;
++                        for x in clip_x0.max(dx)..clip_x1.min(dx.saturating_add(dw)) {
++                            let sx = (x - dx) as usize * sw / dw as usize;
++                            let pixel = unsafe { (ptr.add(row + sx * 4) as *const u32).read_unaligned() };
++                            let dst = &mut fb.pixels[y as usize * fb.w + x as usize];
++                            *dst = if opaque { pixel | 0xff000000 } else { blend_over(*dst, pixel) };
++                        }
++                    }
++                    fb.blit_us += t0.elapsed().as_micros() as u64;
++                    return Ok(Some(Value::bool(true)));
++                }
+                 for sy in 0..sh {
+                     let py = dy + sy as i64;
+                     if py < clip_y0 || py >= clip_y1 {

@@ -1,0 +1,12 @@
+__pycache__/
+result
+result-*
+/loom-mux/Loomux.apk
+/loom-mux/Loomux.apk.idsig
+/loom-mux/Loomux.ipa
+/ios/build/
+/ios/Libs/
+/ios/Resources/
+/.enchant-cache/
+/.enchant/
+/dist/

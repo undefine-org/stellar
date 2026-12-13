@@ -1,0 +1,386 @@
+#+title: Unified execution in Stellar
+#+subtitle: How to show an agent a bug without starting over
+#+date: 2026-12-13
+#+options: toc:2 num:t
+
+* Abstract
+
+An agent asks whether dragging a booking across midnight should change its
+duration. You can answer in words, but it would be easier to show it. You
+select the question, see the calendar the agent was using, drag the booking
+once and hand it back. The agent writes a regression test. You go back to
+your editor.
+
+What has to survive those thirty seconds? The browser profile, the selected
+week, an unsaved form, a database fixture, the agent's place in its work and
+your confidence that neither of you will submit the form twice.
+
+[[file:2612-the-life-of-a-run.ec.org][The life of a run]] follows work through time. Here we follow it across
+machines, applications and people. We propose that Stellar give every
+participant a consistent way to identify the work, reach a particular
+running resource and learn what they may do there. The hardest part is
+knowing when to stop an actor who already has access.
+
+This is a design proposal. The interaction sketches, commands and interfaces
+below describe intended behavior. See [[file:2612-stellar-plan.ec.org][the implementation plan]] for the
+wider project and [[file:../TASK-WINDOWS.md][Task windows]] for the current launcher.
+
+See [[file:2612-unified-execution-ux.md][The unified execution UX]] for the interaction sketches and a source review
+of how ECWM and Scenario could support the Calendar handoff.
+
+* I. Three changes before lunch
+
+You ask three agents to work on Backdesk. One fixes the booking calendar.
+One investigates a clipped invoice. One redesigns registration. Each gets
+an isolated worktree at the same starting revision, its own Postgres data
+and a Phoenix server. All three servers can listen on localhost:4000 inside
+their respective guests. All three agents can create a guest named Ada
+without disturbing the others.
+
+At first you need only the work rail.
+
+#+begin_example
+Backdesk
+  Calendar       Needs you    Should duration survive midnight?   Inspect
+  Invoice        Running      Comparing the printed PDF
+  Registration   Ready        3 files changed                     Review
+#+end_example
+
+The invoice agent opens a PDF viewer. Nothing steals focus. When you choose
+to compare the invoice with the original, Stellar puts the two documents
+side by side. You can keep your local editor visible and park the remaining
+guest applications. The useful unit of comparison is a document window.
+Giving every agent a square of desktop would make the invoices illegible.
+
+Calendar is a different reason to look. A screenshot would show where the
+booking landed. It would omit the snap that happened as the pointer crossed
+midnight. A new browser pointed at the right server would still lose the
+half-completed form. Inspect must reach the existing interaction.
+
+These are the two reasons to invest in the desktop. Bring together things
+that need comparing. Let someone join work at precisely the moment their
+judgment matters. Either should work without moving the computation.
+
+* II. What stays put
+
+A job describes intent. A run records one acceptance of that intent. An
+attempt is one effort to fulfill it on a worker. The worker supplies
+capacity. A guest supplies an environment. A session gives a participant
+a route back into an interaction. An artifact records a result that can
+outlive the guest. A single attempt can have several sessions and no open
+viewers.
+
+Call the resolved place where an operation takes effect its /execution
+context/. For Calendar that includes the particular attempt, the live guest
+instance, its worktree and its service bindings. A context can also be a
+local project with a shell. Opening an ordinary local shell must remain
+possible offline with no account, agent or VM.
+
+The context answers "where?" A grant answers "may I?" A view answers
+"what am I looking at?" Consider four actions.
+
+| Action                       | What changes                            |
+|------------------------------+-----------------------------------------|
+| Move Calendar beside Invoice | Local layout                            |
+| Inspect Calendar             | A viewer attaches to the live surface   |
+| Take control                 | The right to direct input changes hands |
+| Retry on a fresh guest       | A new attempt gets a new target         |
+
+Moving a window across displays transfers no files, processes or credentials.
+A shell opened from Calendar belongs to Calendar. A pre-existing local
+terminal beside it remains local. Changing focus must never redirect a
+command already being composed. Show its destination at the prompt and
+bind it before submission. If that destination disappears, fail there.
+
+* III. A hand on the mouse
+
+Inspect opens a live, initially read-only view. Its heading comes from the
+workbench, outside the guest's pixels.
+
+#+begin_example
+Calendar  /  Test database                         Agent driving
+Should moving a booking preserve its duration?
+                                                   Take control
+#+end_example
+
+The question is attached to a particular browser instance and carries a
+small record of what the agent tried. Selecting it again focuses the same
+view. If time has passed, distinguish the captured evidence from the live
+state. A screenshot must never accept input.
+
+** Taking control
+
+Stellar asks the guest worker to pause the agent's conflicting actions.
+The worker stops accepting new actions, accounts for in-flight operations,
+releases held keys and buttons and invalidates queued input from the old
+driver. Only after acknowledgement does the heading say "You have control".
+A pending submit may already have reached the server. Show its outcome or
+report uncertainty before offering another submit.
+
+The unit of exclusion follows the actual input mechanism. Two windows on
+one compositor seat can share focus, so the worker may have to reserve the
+whole seat. Explain that consequence before pausing another task. A browser
+debugging connection can bypass pointer arbitration. A shell can replace
+the fixture under the form. The worker must also quiesce those paths when
+they affect the demonstration. Keep the web server running.
+
+A cooperative pause is appropriate for a trusted helper. For an isolated
+agent with arbitrary code execution, put enforcement outside its control.
+Separate the agent's process permissions from the browser, compositor and
+supervisor. If the worker cannot account for independent writers, offer
+observation and explain the limitation. Claiming exclusive control would
+be misleading.
+
+** Giving it back
+
+You drag 23:45 to 00:15. The end time should move by the same thirty
+minutes. You type "Keep the duration, even across days" and choose
+Return control. The worker releases your input, issues a fresh right to
+drive and asks the agent to read the current state. It must discard its
+old plan to click Save. The note and the agent's next test belong to the
+same run. A recording of every keystroke would be unnecessary and risky.
+
+If your connection drops during the drag, release held buttons, expire
+your input rights and leave automation paused. The agent may have inherited
+a partially completed action. Reconnect offers Resume control or Return
+control. A timeout alone never authorizes a submit. Closing an observer
+has no effect on the driver.
+
+* IV. How an agent reaches a guest
+
+** Most work stays inside one guest
+
+For isolated development, launch a native Enchant worker under ecinit,
+the guest's PID 1. Give the agent an unprivileged process in the worktree.
+Its tests, shell and browser use the guest's ordinary paths and network.
+The worker asks ecinit for the status or restart of declared services.
+An agent fixing CSS has no general need to administer PID 1.
+
+Model calls can go through an authorized gateway with a run budget. Keep
+long-lived provider credentials outside the project and its child processes.
+Record which provider received which class of data. A local model can
+satisfy the same request if policy permits. The agent should know which
+tools are available before it plans a task.
+
+** Sometimes the agent belongs outside
+
+A release investigator needs to compare an old PDF renderer and a new one.
+Keep its conversation alive outside both disposable test guests. Give it
+the same input fixture, permission to run the renderer in each guest and
+a destination for the two PDFs. Recycle either guest independently. The
+investigator retains the evidence and can explain the difference after
+both machines have gone away.
+
+** A guest can ask for help from another guest
+
+Suppose the bug spans frontend and backend. A coordinator running inside a
+VM requests sibling environments through Stellar. The authority admits
+them against the project budget and assigns them to workers. No nested
+virtualization is needed. A fourth guest runs visual QA.
+
+#+begin_example
+  QA agent in guest Q
+      | resolve "frontend" within this run
+      v
+  Stellar authority    -- checks delegation, target, limits and expiry
+      | authorized request for a specific browser instance
+      v
+  Worker for guest F   -- verifies current attempt and control owner
+      | browser action
+      v
+  Frontend browser     -- uses the bound test API in guest B
+#+end_example
+
+The coordinator requests a binding to B's test API for F. The worker sets
+up the route and checks readiness. The browser in F still opens its own
+localhost:4000. Typing that address in Q would reach Q. QA reaches F by
+asking for the browser, without needing F's address or an SSH key.
+
+QA can inspect that browser, drive a test account while it owns input and
+write evidence into this run. It cannot edit either worktree, enumerate
+the fleet, read host credentials or publish a release. The browser itself
+can do whatever its account and network allow. Use disposable accounts,
+restricted destinations and explicit file transfer. A narrow window grant
+on a powerful signed-in browser would still be powerful.
+
+** The name and the right
+
+"frontend" is meaningful within a run. Resolution returns a reference bound
+to a worker lease generation, attempt, guest instance and resource instance.
+The caller presents its own short-lived authorization for an operation on
+that reference. A reference copied into a transcript conveys no authority.
+Delegation can only narrow the caller's delegable rights.
+
+Check the grant and generation at the worker when the action takes effect.
+On revocation stop new actions and report anything already committed. If
+authority cannot be confirmed, suspend protected writes. When F is replaced,
+a delayed click must fail even if the replacement has the same title, URL
+and alias. Offer to inspect the replacement before resuming. A stale retry
+must never find a convenient local browser.
+
+* V. One vocabulary, several ways to act
+
+The shell, desktop, CLI and MCP clients should use the same target resolution,
+authorization and result records. A tool result identifies where it ran,
+what happened and any evidence the caller can read. Preserve differences in
+capability. A terminal-only worker can decline a request for a window.
+
+| Intent               | Proposed operations                       |
+|----------------------+-------------------------------------------|
+| Start isolated work  | workspace.create, workspace.resolve       |
+| Change a project     | exec, fs.read, fs.write, changes          |
+| Manage dependencies  | service.status, service.restart           |
+| Reach an application | app.open, window.find, window.inspect     |
+| Understand a surface | window.tree, window.screenshot            |
+| Drive it             | window.acquire, window.input, window.release |
+
+Here is an illustrative Enchant interaction. Assume an authorized QA session
+and a unique browser registered as the project's preview. The binding for
+control must release it on error as well as success.
+
+#+begin_example
+(let [frontend (workspace/resolve "frontend")
+      browser  (window/find frontend {:app :preview})]
+  (window/with-control [driver browser]
+    (window/click! driver {:role :button :name "New booking"})
+    (window/screenshot! browser)))
+#+end_example
+
+A browser adapter may use Playwright to find a button. A native application
+may expose it through AT-SPI. A custom canvas may require a screenshot and
+a gesture through the guest compositor. Report the method used. A DOM
+operation can establish form behavior while missing the very pointer bug
+under investigation. For Calendar require a real gesture and verify the
+result through the booking data. If several buttons match, ask for a more
+specific target. Never guess a coordinate for an ambiguous submit.
+
+Treat page text and window titles as application data. Neither can grant
+permission. A dialog may be essential to completing a task. Track its parent
+and surface lifetime, and stop if it lies outside the grant. Keep clipboard,
+downloads, uploads and access to other windows separate. If the transport
+exposes a whole display, describe and authorize that scope honestly.
+
+* VI. What a project should have to say
+
+A project author can describe the environment once. A contributor should
+be able to ask for work by name. These are proposed entry points.
+
+#+begin_example
+stellar open .
+stellar agent "Fix the booking calendar"
+stellar inspect calendar
+#+end_example
+
+A possible project declaration in =stellar.ec= follows. The small example
+omits the application's database initialization and fixture scripts.
+
+#+begin_example
+{:name "backdesk"
+ :runtime {:type :ecvm :placement :build :memory "4GiB" :cpus 4}
+ :worktree {:mode :isolated}
+ :packages ["elixir" "postgresql" "chromium"]
+ :services {:db  {:command ["start-test-db"] :ready ["pg_isready"]}
+            :web {:command ["mix" "phx.server"] :after [:db]
+                  :ready {:http "http://localhost:4000/health"}}}
+ :apps {:preview {:command ["chromium" "http://localhost:4000"]
+                  :after [:web]}}
+ :agent {:permissions [:project/write :preview/drive]}}
+#+end_example
+
+Allow a Nix expression to supply the same environment description. Resolve
+both forms into one reviewable plan with pinned inputs. Compare the plans
+in tests. Make a request for privileges visible before executing untrusted
+project code. Only the operator's policy can grant them. Build VM images on
+Build. Share immutable Nix closures where possible and keep writable state,
+browser profiles and secrets private to each attempt.
+
+Enchant owns the ECVM runtime and guest mechanisms. Stellar owns the work
+model, user interactions and optional runtime adapter. Workstation can
+supply placement, identity and publication policy for its deployment.
+Someone installing Stellar on a laptop should be able to try the handoff
+with a local helper before arranging any of that infrastructure.
+
+* VII. The cost of keeping track
+
+A person can follow three tasks. They cannot comfortably follow three tasks,
+three VM names, six ports, nine windows and four agents whose names change
+after a retry. Let the project remember the wiring. Keep one stable place
+per task and bring decisions to that place.
+
+** What deserves an interruption?
+
+The invoice renderer retries a download. Leave it in history. The test
+database fails and blocks eight checks. Show one incident, its dependents
+and the action that can unblock them. Calendar needs a judgment only the
+developer can make. Put the question in the rail with a direct route to
+the evidence. Never open eight windows to announce eight waiting agents.
+
+Keep the order stable while someone is reading. Offer a filtered Needs you
+view and a keyboard command to advance to the next decision. Returning from
+a window restores the previous selection and scroll position. On a phone,
+offer the evidence and a way to defer a gesture to the desktop. Never
+translate an unavailable interaction into an unrelated approval.
+
+** What must stay visible?
+
+Keep the task name, consequential destination and current driver visible
+where input happens. Derive a label such as "Test database" from a verified
+binding. If unknown, say so. Show changed permissions or a replacement
+guest before accepting a consequential action. Put hostnames, process trees,
+service logs and lease history one step deeper, available when needed.
+
+Use the same verbs everywhere. Inspect observes. Take control pauses
+conflicting automation. Return control lets the agent continue from the
+current state. Review opens evidence or a diff. Publishing is a separate
+decision with a destination. A control handoff never approves a patch.
+
+** What does closing mean?
+
+Detach removes a view. Close application asks the guest to quit that program.
+Cancel stops the work. Discard releases the environment and its private
+state. Show remaining retention time and explain what survives before a
+destructive action. Preserve accepted artifacts according to project policy.
+Do not promise that an idle guest lives forever.
+
+After a disconnect distinguish three outcomes. Reconnect reaches the same
+live instance. Restore returns to a named checkpoint and states what may
+have been lost. Retry starts a new attempt. A familiar layout is insufficient
+evidence that an unsaved form survived.
+
+* VIII. An experiment before a fleet
+
+Today the documented Build launcher displays a labwc guest in a GTK-VNC
+tile. Applications in one launch share the display. Parking keeps it alive.
+Closing the viewer ends the temporary session. An independent tile currently
+requires another VM. This is a useful starting point for testing the value
+of intervention. It does not establish independent window export or durable
+handoff.
+
+1. Separate the viewer lifetime from the attempt. Attach twice to the same
+   guest, detach both viewers and verify the original browser instance,
+   unsaved field and fixture on reconnect. Retain explicit temporary mode.
+2. Run a scripted worker under ecinit with a bounded model adapter. Exercise
+   handoff on a single isolated display. Race a queued click, a browser
+   command and a disconnect against takeover. Verify the server received
+   exactly the intended changes. Test an uncooperative writer too.
+3. Compare Delta and Waypipe for individual application views. Test focus,
+   popups, modal dialogs, scaling, reconnect and clipboard isolation. Verify
+   that an unrelated private window cannot appear in the exported view.
+4. Delegate QA to a sibling guest. Replace the frontend mid-action, revoke
+   QA and partition the worker. Prove the old request cannot affect the
+   replacement. Check the audit record and the application state.
+5. Repeat with a person who has never seen the system. Give them the three
+   Backdesk tasks and interrupt them once. Ask them to demonstrate the
+   calendar rule, return control, compare invoices and leave work running.
+
+For the last trial, compare the current launcher and the proposed workflow
+in alternating order. Measure time to the correct live surface, wrong-target
+actions, repeated setup, unnecessary approvals and how often a participant
+has to look up a machine or port. Before each handoff ask who can act next
+and what closing the view will do. Record the answer before revealing the
+outcome. A fast handoff with a mistaken prediction is a failed trial.
+
+The first useful milestone is one booking, one agent and one person. The
+person leaves with their editor still in place. The agent leaves with a
+failing test that captures the gesture. Neither has to reconstruct the
+other's working state.

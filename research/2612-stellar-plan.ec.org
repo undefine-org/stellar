@@ -1,0 +1,324 @@
+#+title: Stellar — implementation plan
+#+subtitle: One interactive shell to hundreds of isolated agents
+#+date: 2026-12-13
+#+options: toc:2
+
+* Decision and scope
+
+Stellar is the working name. Keep the checkout, running services, sockets,
+package names and state paths stable until migration tests pass. The public
+project owns the workbench. Workstation owns its distribution and deployment.
+The system should serve a developer opening a shell on an ordinary laptop
+and an operator deciding what to do about hundreds of runs across many hosts.
+
+See [[file:2612-the-life-of-a-run.ec.org][The life of a run]] for the reasoning, [[file:../CONFIGURATION.md][Configuration]] for current loader
+behavior, [[file:../JOBS.md][Jobs]] for the review workflow and [[file:../DEPENDENCIES.md][Dependencies]] for the extraction inventory.
+All Stellar commands, namespaces and milestones below are proposals.
+
+** Starting point
+
+The standalone snapshot at =7fe2f08= builds independently with public Enchant
+pins and local patches. Local changes supply native init loading, namespaced
+imports, packaged jobs and explicit phone forms. The pinned build passed the
+six existing Enchant suites (425 checks), the new init suite and isolated
+daemon smoke tests during the configuration work. These results cover local
+behavior. Fleet capacity remains unmeasured.
+
+Workstation still deploys its own copy. Agent launch, desktop, identities,
+model defaults and message routing retain local assumptions. A Python desktop
+still reads =wm.ec=. Enchant caches imported namespaces. Reloading init can
+leave old effects or remove working registrations on failure.
+
+* The user experience to preserve
+
+1. Install, open a shell, detach, reconnect and recover a session. No account,
+   network service, VM, model or Workstation checkout is required.
+2. Run an offline example job with a deterministic agent. Inspect the prompt,
+   transcript, result and history. Edit the schedule in a form or Org.
+3. Add a real agent, then opt into a VM runtime. Keep the same job and
+   inspection tools. Show exactly which resources and grants each run needs.
+4. Add workers without rewriting the user's configuration. Observe work by
+   project, intervene on exceptions and attach to an individual guest on demand.
+5. Customize the workbench from a REPL. Inspect the source of a command,
+   binding, setting, provider or decision. Carry the configuration to another
+   machine by installing its declared dependencies.
+
+* Architecture and ownership
+
+#+begin_example
+ TUI      Desktop      Web      Phone      CLI / MCP
+       commands, queries, subscriptions, approvals
+                  Workspace authority
+       configuration | scheduler | grants | events
+                 /         |          \
+       local worker    ECVM worker    remote workers
+          PTYs         guest PTYs     bounded output
+              artifacts and inspectable run history
+#+end_example
+
+Keep interfaces separate before separating processes. Start with an
+in-process local worker. One workspace authority owns admission, current
+attempts, grants and acceptance of results. Each worker owns execution and
+live terminal state. A session may be independent of any job. A run can
+span several attempts and have no attached terminal. Disconnecting a client
+never cancels work. Explicitly distinguish attach, checkpoint restore,
+retry and cancel.
+
+| Capability | Public Stellar | Workstation or optional package |
+|------------+----------------+---------------------------------|
+| Sessions | PTYs, VT, handoff, capture, rescue | Service units and deployment defaults |
+| Views | Work model, triage, command palette, Loom components | Team layouts, prompts and workflows |
+| Agents | Harness contract, local examples, optional adapters | Managed commands and credentials |
+| Jobs | Org, scheduling, reports, review and history | Team procedures, sources and grants |
+| Messaging | Local inbox and delivery operations | Station messages, optional peer delivery |
+| Captures | Local Org destination | Team Machine routing |
+| Discovery | Explicit peers and scoped grants | Directory, account and tailnet lookup |
+| Titles | Command fallback, optional compatible model client | Gateway and secret resolution |
+| Compute | Local trusted work, execution contract | ECVM package, managed fleet placement |
+| Distribution | Generic Nix packages, CLI, MCP, SDK examples | NixOS integration, pins and rollout |
+
+* Configuration contract
+
+One human-selected entry point, =init.ec= or =init.ec.org=. Keep existing
+precedence and the explicit path override during migration. The installer
+can offer a Workstation starter importing ordinary namespaces provided on
+the Nix load path. Preserve existing init files. Provide a pristine startup
+switch that skips all institutional and personal code.
+
+This example uses today's standalone API. The two files named in it are
+chosen by the user. No directory scan activates them.
+
+#+begin_example
+(ns my.init
+  (:require [loom.mux :as mux]
+            [loom.mux.jobs :as jobs]
+            [my.preferences :as prefs]))
+
+(mux/set-triage-order! (assoc prefs/order :projects :created))
+(jobs/install! "reviews.ec.org")
+#+end_example
+
+For the proposed distribution, ordinary values and functions compose the
+defaults. This sketch describes the shape of the API. Validate the names
+against a working adapter before freezing them.
+
+#+begin_example
+(ns my.init
+  (:require [stellar.workspace :as workspace]
+            [stellar.jobs :as jobs]
+            [workstation.defaults :as station]
+            [workstation.inbox :as inbox]))
+
+(workspace/configure!
+  (merge station/defaults
+         {:inbox inbox/provider
+          :triage {:projects :created :sessions :urgency}}))
+(jobs/install! "reviews.ec.org")
+#+end_example
+
+Use Enchant's namespace loader, source metadata, values, functions, atoms,
+existing concurrency facilities and literate source reader. Check upstream
+before introducing a registry, parser, module manager or runtime abstraction.
+Expose host operations for resources the workbench owns. Keep Enchant
+programs executable from the live REPL. Reuse the existing source, agent and
+publisher extension points. Ensemble is presently a design influence only.
+
+* Delivery sequence
+
+** M0. Protect the baseline
+
+- Record the standalone and deployed revisions, uncommitted changes, runtime
+  pins, local patches, entry points, state paths and supported platforms.
+  Compare changes since the snapshot before choosing a canonical source.
+- Add CI for a clean home, isolated socket, no private services, configuration
+  tests, job and rescue suites, Python tests and Nix builds. Add fixtures for
+  an old session, old run directory and existing personal init.
+- Exercise crash recovery, old-to-new handoff, rollback and a missing runtime
+  using disposable processes. Capture latency and memory at one session.
+- Exit when tests cannot reach a real user socket, send messages, publish
+  reviews or create duplicate schedulers. Preserve a reproducible baseline.
+
+** M1. Make a run trustworthy
+
+- In =loom-mux/jobs.ec= reproduce the queued job that records prompt A but
+  launches prompt B after an edit. Use a stub agent and a blocked slot.
+- Define stable run IDs and deduplication keys for source revisions, scheduled
+  occurrences and explicit reruns. Snapshot resolved includes, macros, input,
+  agent specification, requested isolation and requested grants. Keep secrets
+  out. Save the final prompt and artifact digests per attempt.
+- Use current pause state, limits, hours and available capacity at dispatch.
+  Check current authority, requested scope, destination revision and approved
+  artifact at publication. Fail closed for unavailable required isolation.
+- Offer an explicit preview to supersede waiting runs. Retain links between
+  revisions. Never reinterpret existing work on import of a legacy run.
+- Exit when editing, pausing, revoking, duplicate polling and losing a
+  publication acknowledgment each produce a predictable, inspectable result.
+
+** M2. Separate execution from display
+
+- Extract run, attempt, worker, guest, session and artifact identities from
+  tab bookkeeping. Introduce local start, inspect, attach, cancel, collect
+  and reconcile operations. Adapt existing PTY, fd-store and rescue code.
+- Keep plain shells lightweight. A fake worker must run a job to completion
+  with zero connected clients. Persist state transitions independently of
+  rendering. Separate interactive input from durable control operations.
+- Add one shared read model for clients. Subscribe by cursor and fall back
+  to a consistent snapshot. Keep terminal buffers bounded. Stream detail
+  only for attached views. Keep approvals and exits independent of output.
+- Exit when a disconnected client, a restarted daemon and a lost terminal
+  all preserve correct run history, with honest recovery choices.
+
+** M3. Make Workstation an Enchant distribution
+
+- Start with the inbox. Move Station list, send and completion into a
+  Workstation namespace. Run calls off the render loop with timeouts and
+  errors. Supply a public local inbox. Add optional peer delivery later,
+  with explicit grants and deduplication.
+- Move captures, directory discovery, Team Machine links, gateway defaults,
+  review policies, desktop configuration and fleet wiring out in that order.
+  Remove reference-only private files from the release tree.
+- Implement clean startup, describe-command, describe-key, describe-setting,
+  help, interactive evaluation, modes as named groups of effects and reusable
+  commands, hooks and keymaps. Expose origin, effective value and override
+  history. Redact credentials.
+- Stage managed registrations, validate dependencies, prepare replacements,
+  swap on success and retire removed workers. Retain the working generation
+  on failure. Coordinate module invalidation with upstream Enchant. Explicitly
+  document effects outside the managed lifecycle.
+- Exit when the same public build runs standalone and with Station features
+  supplied by imports alone. Repeated reloads create no duplicate watchers.
+  A failed reload leaves live sessions and the previous configuration usable.
+
+** M4. Give Org a live interface
+
+- Keep the agenda as data. The user selects it from init. Provide a new-job
+  template, agenda and dry-run preview sharing validation with admission.
+- Map heading to title, keyword to enabled state, SCHEDULED to date, time
+  zone and recurrence, AGENT and RUNTIME to available choices, MAX_LIVE to
+  concurrency, body to prompt, and requested permissions to a review panel.
+  Show next run, effective grants, resources and unavailable dependencies.
+- Use Enchant Edit's Org ranges where available. Start with one reversible
+  MAX_LIVE edit. Verify stable ID and document revision, patch only the
+  affected span, reparse and validate, serialize writes and save atomically.
+  Preserve other bytes. Rebase independent edits, surface conflicts, provide
+  undo, preview and open-source-location commands.
+- Keep executable init separate from shared records. Show computed values
+  with links to their definitions. A request for permission cannot grant it.
+  Extend editing to settings explicitly exposed as data by module authors.
+- Exit when a user can create a paused job, preview, enable, revise and undo
+  from a card or source. Exercise simultaneous edits, malformed drawers,
+  unknown properties, mixed prose and read-only computed settings.
+
+** M5. Portable tools and public release
+
+- Move =agy= to a native session. Port CLI list, attach and stop to the
+  existing control socket. Remove herdr helpers and their socat and jq
+  dependencies after parity tests. Audit shell wrappers separately.
+- Express tools as ordinary Enchant data with executable, arguments,
+  availability probe and optional Nix attribute. Provide a doctor view and
+  setup preview. Install only selected tools. Show missing choices with a
+  remedy on every client. Keep model, URL and secret reference configurable.
+- Separate terminal, desktop, ECVM, mobile and development closures. Recheck
+  pinned Enchant patches individually, especially fd handoff and compositor
+  behavior. Ensure the public read-only agenda works without private Edit code.
+- Audit source, retained Git history, fixtures, binary provenance, package
+  metadata, generated assets and CI for private assumptions and redistribution
+  rights. Choose a license with the owner. Publish build, test, contribution,
+  extension and migration guides and an offline demo.
+- Exit when a fresh machine builds and demonstrates the core without private
+  paths, credentials, a VM host, a provider subscription or a desktop session.
+  Publication and the permanent name are separate owner decisions.
+
+** M6. Scheduler and simulated fleet
+
+- Introduce one transactional writer per workspace. Enforce uniqueness of
+  admission keys, attempt generations and reservations. Import existing
+  folders once, preserving originals. Export inspectable folders from committed
+  records. Prevent legacy schedulers from consuming the same work.
+- Give each assignment an ID, generation and expiring lease. Acknowledge
+  idempotently. Reconcile uncertain guests before replacement, account for
+  uncertain capacity, quarantine unreachable hosts and cap retry budgets.
+  Late results remain visible as evidence. Reject stale authoritative writes.
+- Gate external actions through a host publisher. Record intent and receipt.
+  If the result is uncertain, reconcile before retrying. Do not promise
+  automatic retry safety for unmediated external effects.
+- Budget memory, CPU, I/O, disk, guest starts, model requests, tokens and
+  spend. Reserve interactive capacity, apply fair queues and explain waits.
+- Exit when deterministic tests survive duplicate requests, delayed messages,
+  dropped acknowledgments, coordinator restarts and competing late results.
+  Test at 1, 20, 100 and 500 simulated attempts.
+
+** M7. Real ECVM capacity and operator views
+
+- Compare pinned and upstream ecvmd against the Python path for templates,
+  checkout preparation, network isolation, quotas, review grants, finish,
+  artifacts, reconnect and teardown. Retain the working adapter until parity.
+- Introduce one real isolated worker, then a second host. Add authenticated
+  worker identity, scoped grants, heartbeats, draining, health, cleanup and
+  reconciliation. Bound spooled output during disconnection. Deny privileged
+  actions when the authority is unavailable.
+- Build a decision-oriented overview with exclusive counts, shared-cause
+  groups, stable focus, update age and drill-down to events, report, diff,
+  guest or terminal. Preview and revalidate bulk actions. Show phone approvals
+  against the same artifact revision as desktop and TUI.
+- Exit by publishing separate results for simulated workers, idle real guests
+  and active builds or browser tests. Measure actual hosts and guests, useful
+  throughput, tail latency, boot costs, memory and failures. Report the largest
+  verified deployment honestly, even if it falls short of 500.
+
+** M8. Native desktop and companion applications
+
+- Share Loom components, commands, permissions and state across terminal,
+  desktop, browser and phone. Adapt layouts to screen size. Keep live terminal
+  attachment optional. Use the same job editor and work model everywhere.
+- Replace foot with an Enchant terminal surface, validate native guest viewing
+  before retiring GTK and gtk-vnc, then compare remote streaming with waypipe
+  for latency, input, clipboard and reconnect. Port Python desktop orchestration
+  feature by feature. Preserve existing paths until each replacement passes.
+- Make the desktop consume the configured workspace through the daemon.
+  Replace implicit wm.ec loading and support migration. Send only explicitly
+  exported portable forms and approved data to paired clients.
+- Exit with parity tests for focus, layouts, task windows, previews, detach,
+  pairing, reconnect and recovery. Desktop work can proceed alongside M5–M7.
+
+** M9. Workstation cutover
+
+- Keep a single standalone source. Pin it in the Workstation flake and migrate
+  imports in flake.nix, nix/loom-workspace.nix, nix/agy.nix and nix/handoff.nix.
+  Keep deployment policy and private namespaces in Workstation.
+- Offer a =stellar= executable alias first. Preserve old CLI, configuration,
+  environment, MCP, service, sockets and state compatibility. Avoid silently
+  starting a second daemon under the new name.
+- Rehearse on disposable state, then a separate test account. Quiesce new
+  admissions, checkpoint state, transfer sessions, verify worker ownership
+  and compare run counts before resuming. Preserve the old package and a
+  compatible restore path. Reconcile post-cutover actions before any replay.
+- Exit when forward migration and rollback both preserve live interactive
+  sessions, queued work, grants and publication history without duplication.
+  Remove the duplicate checkout only after a successful rollout and review.
+
+* Sequence, measurements and first review
+
+M0 precedes all code changes. M1 and M2 establish the execution contract.
+M3 can begin with the inbox after M0. M4 needs M1 for accurate previews.
+M5 can release the independent core after the portable subset of M2–M4.
+M6 depends on M1–M2. M7 follows the simulated failure tests. M8 is optional
+for a headless release. M9 requires parity for features actually deployed
+and a successful rollback drill. A 500-guest benchmark need not delay a
+local package migration.
+
+Initial test budgets from the monograph are p95 local input-to-paint below
+50 ms, p95 connected summary age below two seconds and reconciliation of
+500 simulated attempts within 30 seconds. Record baselines and hardware
+first. Track detached memory growth and run loss separately. No speed target
+overrides correct ownership, grants or publication accounting.
+
+** First three reviewable changes
+
+1. Isolated fixtures and CI, including a red test for the prompt A/B change,
+   a missing-isolation test and an old-session recovery fixture.
+2. Immutable admission records and a preview that renders from the same
+   inputs. Prove live pause, grant withdrawal and explicit supersession.
+3. A local worker and read-only run card that survive detach. Demonstrate
+   one run, two attempts, one accepted artifact and zero attached terminals.
+   Follow with the reversible Org limit edit and the Station inbox extraction.

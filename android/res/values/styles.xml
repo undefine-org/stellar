@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LoomuxTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#111110</item>
+        <item name="android:statusBarColor">#111110</item>
+        <item name="android:navigationBarColor">#111110</item>
+    </style>
+</resources>

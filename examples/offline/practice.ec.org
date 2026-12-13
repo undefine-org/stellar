@@ -1,0 +1,9 @@
+#+title: Practice
+* ACTIVE Offline example
+SCHEDULED: <2099-01-01 Thu 08:00>
+:PROPERTIES:
+:ID: sample
+:AGENT: example
+:MAX_LIVE: 1
+:END:
+Produce a local completion report. This example needs no network or model.

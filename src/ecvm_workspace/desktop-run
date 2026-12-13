@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+src=$(cd "$(dirname "$0")" && pwd)
+sdk=${STELLAR_ECVM_SDK:?select the packages/ecvm directory in Enchant}
+if [[ $1 == --client ]]; then
+    shift
+    "${LOOM_TUI_EC:-enchant-native}" --cold -p "$sdk/src" run "$src/desktop.ec" -- "$@"
+    if [[ -n ${LOOMUX_GUEST_VIEW:-} ]]; then
+        exec "$LOOMUX_GUEST_VIEW" <"$ECVM_SESSION.viewer"
+    fi
+    exec "${LOOMUX_BROWSER:-chromium}" --ozone-platform=wayland --disable-gpu --no-first-run \
+        --no-default-browser-check "--user-data-dir=$ECVM_SESSION.profile" --new-window "file://$ECVM_SESSION.html"
+fi
+export ECVM_BUILD_HOST=${STELLAR_ECVM_HOST:?set a trusted SSH alias}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+ECVM_NATIVE_BIN=${LOOM_TUI_EC:-enchant-native} "$sdk/scripts/stage-project" "$tmp" "$1"
+shift
+"$sdk/scripts/with-workspace" "$tmp" bash "$src/desktop-run" --client "$@"

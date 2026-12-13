@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Validate an untrusted, bounded base64 response. Git never sees a guest path.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+file=$(mktemp)
+trap 'rm -f "$file"' EXIT
+base64 -d <"$1" >"$file"
+[[ $(wc -c <"$file") -le 65536 ]]
+if [[ $2 != manifest ]]; then
+    [[ $(git hash-object --no-filters --stdin <"$file") == "$2" ]]
+    base64 -w0 <"$file"
+    exit
+fi
+count=0
+while :; do
+    if ! IFS= read -r -d '' meta; then [[ -z $meta ]]; break; fi
+    IFS= read -r -d '' path
+    [[ $meta =~ ^:(000000|100644)\ 100644\ [0-9a-f]{40}\ ([0-9a-f]{40})\ (A|M)$ ]]
+    oid=${BASH_REMATCH[2]}
+    [[ $path =~ ^[a-zA-Z0-9._+-]+(/[a-zA-Z0-9._+-]+)*$ ]]
+    [[ ! /${path,,}/ =~ /(\.|\.\.|\.git|\.github|\.gitmodules)/ ]]
+    (( ++count <= 16 ))
+    printf '%s %s\n' "$oid" "$path"
+done <"$file"
+((count > 0))

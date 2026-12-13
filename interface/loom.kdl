@@ -1,0 +1,21 @@
+// Waypipe forwards the native ecwm app ID. Leave all other remote apps alone.
+window-rule {
+    match app-id=r#"^loom-workspace-delta-[a-f0-9]+$"#
+    open-fullscreen true
+    open-focused true
+    default-column-width { proportion 1.0; }
+}
+binds {
+    // Always keep a way back, including when Loom owns the keyboard.
+    Mod+Space repeat=false allow-inhibiting=false hotkey-overlay-title="Switch to or from Loom on Work" {
+        spawn-sh "exec ~/.local/bin/loom-work --toggle";
+    }
+    // Retain the laptop lock and hardware controls during remote sessions.
+    Mod+Alt+L allow-inhibiting=false hotkey-overlay-title="Lock Screen" { spawn "dms" "ipc" "call" "lock" "lock"; }
+    XF86AudioRaiseVolume allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "increment" "3"; }
+    XF86AudioLowerVolume allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "decrement" "3"; }
+    XF86AudioMute allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "mute"; }
+    XF86AudioMicMute allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "micmute"; }
+    XF86MonBrightnessUp allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "brightness" "increment" "5" ""; }
+    XF86MonBrightnessDown allow-inhibiting=false allow-when-locked=true { spawn "dms" "ipc" "call" "brightness" "decrement" "5" ""; }
+}

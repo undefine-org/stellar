@@ -1,0 +1,71 @@
+{
+  "nodes": {
+    "enchant": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "nixpkgs-rust": [
+          "enchant",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797169573,
+        "narHash": "sha256-9QVsJkYrgEKqp4j4+pSTgONF/9xpXHp5hPiAOVU6RT4=",
+        "owner": "enchant-lang",
+        "repo": "enchant",
+        "rev": "ac10a16e8b6381a0dcfef35c56793108effa4a33",
+        "type": "github"
+      },
+      "original": {
+        "owner": "enchant-lang",
+        "repo": "enchant",
+        "rev": "ac10a16e8b6381a0dcfef35c56793108effa4a33",
+        "type": "github"
+      }
+    },
+    "enchant-ecwm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797078445,
+        "narHash": "sha256-g1etSfXxBMgc60IQRfL9dWIHmoA5g3la0VMrOeDFCSE=",
+        "owner": "enchant-lang",
+        "repo": "enchant",
+        "rev": "5400a6e8df03c6ca3fc6ba269bdeffe0f4e139ef",
+        "type": "github"
+      },
+      "original": {
+        "owner": "enchant-lang",
+        "repo": "enchant",
+        "rev": "5400a6e8df03c6ca3fc6ba269bdeffe0f4e139ef",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1791594108,
+        "narHash": "sha256-XK4KceonkwD8LuMAt/vNrz982mXJM5jeHAxMwsUXXAQ=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "6510408d147d8c5e6d76043e899e9251756f6a75",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "6510408d147d8c5e6d76043e899e9251756f6a75",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "enchant": "enchant",
+        "enchant-ecwm": "enchant-ecwm",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

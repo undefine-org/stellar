@@ -1,0 +1,69 @@
+--- a/ec/ui/wayland_client.ec
++++ b/ec/ui/wayland_client.ec
+@@ -302,6 +302,22 @@
+           (swap! c assoc :scale sc)
+           (push-ev! c {:type :scale :scale sc :width (:width @c) :height (:height @c)}))))))
+ 
++;; Only a nested desktop that opted in should request this protocol.
++;; The host compositor owns activation and its emergency release shortcut.
++(defn capture! [c enabled]
++  (swap! c assoc :capture? enabled)
++  (let [st @c existing (:inhibitor st)]
++    (cond
++      (and existing (not enabled))
++      (do (wl-send! c existing 0 [])
++          (swap! c dissoc :inhibitor :inhibiting?))
++      (and enabled (not existing) (:inhibit-global st) (:wl-seat st) (:wl-surface st))
++      (let [mgr (or (:inhibit-mgr st)
++                    (bind-global! c (:inhibit-global st) "zwp_keyboard_shortcuts_inhibit_manager_v1" 1))
++            id (alloc-id! c)]
++        (wl-send! c mgr 1 [id (:wl-surface st) (:wl-seat st)])
++        (swap! c assoc :inhibit-mgr mgr :inhibitor id)))))
++
+ (defn- handle-msg! [c msg]
+   (let [st    @c
+         obj   (:obj msg)
+@@ -333,6 +349,9 @@
+           (= iface "xdg_wm_base")
+           (swap! c assoc :xdg-wm-base (bind-global! c gname iface (min ver 2)))
+ 
++          (= iface "zwp_keyboard_shortcuts_inhibit_manager_v1")
++          (swap! c assoc :inhibit-global gname)
++
+           (= iface "wl_seat")
+           (swap! c assoc :wl-seat (bind-global! c gname iface (min ver 5)))
+ 
+@@ -351,7 +370,11 @@
+ 
+           :else nil)
+         (setup-window-objects! c)
+-        (attach-late-hidpi-objects! c))
++        (attach-late-hidpi-objects! c)
++        (when (:capture? @c) (capture! c true)))
++
++      (= obj (:inhibitor st))
++      (swap! c assoc :inhibiting? (= op 0))
+ 
+       ;; wp_fractional_scale_v1: preferred_scale (op 0): scale_120 (uint)
+       (and (= obj (:wp-frac-scale st)) (= op 0))
+@@ -710,13 +733,17 @@
+         (if (= to-copy full)
+           (ec.wl/copy-fb-to-shm fb-id (:pool-id st) off)
+           (ec.wl/copy-fb-rects-to-shm fb-id (:pool-id st) off (vec (apply concat to-copy))))
+-        (when (>= cver 3) (wl-send! c (:wl-surface st) 8 [1]))
+-        (when-let [vp (:wp-viewport st)] (wl-send! c vp 2 [phys-w phys-h]))
++        ;; Damage stays in buffer pixels. The host surface uses logical units.
++        (if-let [vp (:wp-viewport st)]
++          (do (when (>= cver 3) (wl-send! c (:wl-surface st) 8 [1]))
++              (wl-send! c vp 2 [(:width st) (:height st)]))
++          (when (>= cver 3)
++            (wl-send! c (:wl-surface st) 8 [(max 1 (quot phys-w (max 1 (:width st))))])))
+         (wl-send! c (:wl-surface st) 1 [wl-buf 0 0])
+         (doseq [[x y w h] now-rects]
+           (if (>= cver 4)
+             (wl-send! c (:wl-surface st) 9 [x y w h])
+-            (wl-send! c (:wl-surface st) 2 [x y w h])))
++            (wl-send! c (:wl-surface st) 2 [0 0 (:width st) (:height st)])))
+         (wl-send! c (:wl-surface st) 6 [])
+         (swap! c (fn [m]
+                    (-> m

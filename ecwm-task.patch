@@ -1,0 +1,749 @@
+diff -ru orig/ecwm/host.ec new/ecwm/host.ec
+--- orig/ecwm/host.ec
++++ new/ecwm/host.ec
+@@ -11,7 +11,7 @@
+ ;; ECWM_HOST_TRACE=1 prints every host event (input debugging).
+ (ns ecwm.host
+   (:require [clojure.string :as str]
+-            [ec.ui.wayland-client :as wlc]))
++            [ecwm.output :as wlc]))
+ 
+ (def resize-settle-ms 120)
+ (def min-present-ms 8)
+@@ -32,9 +32,11 @@
+                :else (str (or (ec.sys/env "XDG_RUNTIME_DIR") "/tmp") "/" p))]
+     (when-let [old (get-in st [:host :c])] (wlc/disconnect! old))
+     (try
+-      (let [c (wlc/connect! {:path sock :title "ecwm" :app-id "ecwm"
+-                             :width (:width st) :height (:height st)
+-                             :scale 1.0 :raw-input? true :hide-cursor? true})]
++      (let [c (wlc/connect! {:path sock :title (or (ec.sys/env "LOOM_TASK_TITLE") "ecwm")
++                             :app-id (or (ec.sys/env "LOOM_TASK_ID") "ecwm")
++                             :width (or (:logical-w st) (:width st)) :height (or (:logical-h st) (:height st))
++                             :scale (when-not (:desk? st) 1.0) :raw-input? true :hide-cursor? true})]
++        (when (:desk? st) (wlc/capture! c (get-in st [:config :capture-shortcuts])))
+         (swap! state-atom assoc :host {:c c :path sock :mask 0 :x 0 :y 0
+                                        :last-present 0}
+                :dirty? true)
+@@ -101,6 +103,9 @@
+     :resize
+     [(assoc h :pending-size [(:width ev) (:height ev)] :resize-at (ec.time/monotonic)) []]
+ 
++    :scale
++    [(assoc h :pending-size [(:width ev) (:height ev)] :resize-at (ec.time/monotonic)) []]
++
+     :close
+     [h [[:closed]]]
+ 
+@@ -127,6 +132,10 @@
+           (= k :closed) (do (detach! state-atom) ((:closed on)))))
+       (attached? @state-atom))))
+ 
++(defn physical [h w height]
++  (let [c @(:c h)]
++    (wlc/phys-dims w height (:scale c) (:wp-viewport c))))
++
+ (defn clear-pending-size! [state-atom]
+   (swap! state-atom update :host (fn [h] (when h (dissoc h :pending-size)))))
+ 
+diff -ru orig/ecwm/loom.ec new/ecwm/loom.ec
+--- orig/ecwm/loom.ec
++++ new/ecwm/loom.ec
+@@ -137,8 +137,8 @@
+     (when lm
+       (when (and (nil? (:fd lm)) (>= (- now (:sent-ms lm)) poll-ms))
+         (send! state-atom {:op "desktop-view" :rev (:rev lm)} now))
+-      (ensure-stage! state-atom now false)
+-      (reap!))))
++      (ensure-stage! state-atom now false))
++    (reap!)))
+ 
+ ;; ── Drawing ─────────────────────────────────────────────────────────────────
+ 
+diff -ru orig/ecwm/shell.ec new/ecwm/shell.ec
+--- orig/ecwm/shell.ec
++++ new/ecwm/shell.ec
+@@ -134,7 +134,7 @@
+         (recur (rest is) (+ cx (item-w (first is)) gap))))
+     @hits))
+ 
+-(defn- bar-items [st]
++(defn bar-items [st]
+   (let [pal (sh/palette (:theme st))
+         loom? (loom/enabled? st)
+         wins (wm/visible-windows st)
+@@ -163,9 +163,29 @@
+              [:pill (:name pal) :plain [:cycle-theme] true]
+              [:pill "⚙ CTL" :plain [:toggle-control] (:control? st)]]}))
+ 
++(defn- task-items [st task]
++  (let [pal (sh/palette (:theme st))
++        vw (:width st)
++        wins (wm/visible-windows st)
++        fw (get-in st [:windows (:focused st)])]
++    {:left (vec (concat
++                 [[:text "LOOM" (:accent pal)]]
++                 (when (> vw 550) [[:text (trunc task (if (> vw 920) 26 13)) (:fg pal)]])
++                 [[:text (str (count wins)) (:accent2 pal)]]
++                 (when (> vw 760) [[:pill "NEXT" :plain [:focus-next] false]
++                                   [:pill "WIDTH" :plain [:width] false]])))
++     :center (when fw
++               [[:text (trunc (or (:title fw) (:app-id fw) "window") 22) (:fg pal)]
++                [:pill "x" :danger [:close (:id fw)] false]])
++     :right (vec (concat
++                   (when (> vw 690) [[:pill "+ SHELL" :plain [:launch :foot] false]
++                                     [:pill "+ WEB" :plain [:launch :web] false]])
++                   [[:pill "+ APPS" :mag [:launch :apps] true]]
++                   (when (> vw 480) [[:pill "CTL" :plain [:toggle-control] false]])))}))
++
+ (defn- render-bar! [fb st]
+   (let [vw (:width st)
+-        {:keys [left center right]} (bar-items st)
++        {:keys [left center right]} (if-let [task (ec.sys/env "LOOM_TASK_NAME")] (task-items st task) (bar-items st))
+         lw (island-w left) cw (island-w center) rw (island-w right)
+         rx (- vw rw 12)
+         ;; The title island centres in the room the side islands leave.
+@@ -213,7 +233,7 @@
+                      (:ok pal) nil)
+       @hits)))
+ 
+-(defn- render-copilot! [fb st]
++(defn render-copilot! [fb st]
+   (if-not (:copilot? st)
+     []
+     (let [vw (:width st) th (:theme st) cfg (:shader-cfg st) pal (sh/palette th)
+diff -ru orig/ecwm/wayland.ec new/ecwm/wayland.ec
+--- orig/ecwm/wayland.ec
++++ new/ecwm/wayland.ec
+@@ -117,6 +117,17 @@
+ 
+ ;; ── Protocol Message Dispatcher ──────────────────────────────────────────────
+ 
++;; The host may be fractional, but wl_output.scale is an integer.
++(defn output-scale [st] (max 1 (int (+ 0.5 (or (:density st) 1)))))
++
++(defn update-outputs! [st]
++  (doseq [[fd c] (:clients st)]
++    (when-let [output (:output c)]
++      (when (= :wl_output (get-in c [:objs output :type]))
++        (send! fd output 1 [3 (:width st) (:height st) 60000])
++        (send! fd output 3 [(output-scale st)])
++        (send! fd output 2 [])))))
++
+ (defn- handle-bind! [state-atom fd words]
+   (let [gname (nth words 0)
+         u     (ec.wl/unpack-str words 1)
+@@ -137,13 +148,35 @@
+             model-w (ec.wl/pack-str "ecwm-0")]
+         (send! fd new-id 0 (vec (concat [0 0 380 240 0] make-w model-w [0])))
+         (send! fd new-id 1 [3 w h 60000])
+-        (send! fd new-id 3 [1])
++        (swap! state-atom assoc-in [:clients fd :output] new-id)
++        (send! fd new-id 3 [(output-scale @state-atom)])
+         (send! fd new-id 2 []))
+ 
+       (= iface "wl_seat")
+       (do (send! fd new-id 0 [3]) ;; pointer(1) | keyboard(2)
+           (send! fd new-id 1 (ec.wl/pack-str "seat0"))))))
+ 
++;; Resolve xdg_positioner in logical coordinates. Keep menus inside
++;; their tile and stack nested menus relative to the root toplevel.
++(defn- place-popup [client parent pos]
++  (let [surf (get-in client [:surfaces parent])
++        root (or (:root surf) parent)
++        tile (get-in client [:surfaces root])
++        [x y w h] (get pos 2 [0 0 1 1])
++        [pw ph] (get pos 1 [1 1])
++        [dx dy] (get pos 6 [0 0])
++        anchor (first (get pos 3)) gravity (first (get pos 4))
++        sign #(if (> % 2147483647) (- % 4294967296) %)
++        offset (fn [edge n low high]
++                 (cond (contains? low edge) 0 (contains? high edge) n :else (quot n 2)))
++        axis (fn [base at n size delta limit low high]
++               (max 0 (min (- (or limit 4096) size)
++                           (+ base (sign at) (offset anchor n low high) (sign delta)
++                              (- (offset gravity size high low))))))]
++    {:root root :pw pw :ph ph :parent parent
++     :px (axis (or (:px surf) 0) x w pw dx (:geo-w tile) #{3 5 6} #{4 7 8})
++     :py (axis (or (:py surf) 0) y h ph dy (:geo-h tile) #{1 5 7} #{2 6 8})}))
++
+ (defn- handle-msg! [state-atom fd msg on-window-ready! on-window-closed! on-window-meta!]
+   (let [obj-id (:obj msg)
+         op     (:op msg)
+@@ -273,9 +306,17 @@
+           (swap! state-atom update-in [:clients fd :surfaces obj-id :frame-cbs]
+             (fn [cbs] (conj (or cbs []) cb))))
+ 
++        (= op 8) ;; wl_surface.set_buffer_scale, double-buffered until commit
++        (when (pos? (first words))
++          (swap! state-atom assoc-in [:clients fd :surfaces obj-id :pending-scale] (first words)))
++
+         (= op 6) ;; commit
+         (let [surf (get-in @state-atom [:clients fd :surfaces obj-id])]
+           (when surf
++            (when (and (:pending-scale surf) (not= (:pending-scale surf) (:scale surf)))
++              (swap! state-atom assoc-in [:clients fd :surfaces obj-id :scale] (:pending-scale surf))
++              (when (:toplevel surf)
++                (on-window-meta! state-atom fd obj-id :scale (:pending-scale surf))))
+             ;; Promote pending buffer & release previous buffer
+             (when (:has-pending? surf)
+               (let [old-buf (:buf surf)
+@@ -285,6 +326,13 @@
+                   (send! fd old-buf 0 []))
+                 (swap! state-atom update-in [:clients fd :surfaces obj-id]
+                   assoc :buf new-buf :has-pending? false)))
++            (when (and (:popup surf) (not (:configured? surf)))
++              (let [parent (get-in client [:surfaces (:parent surf)])]
++                (send! fd (:popup surf) 0 [(- (:px surf) (or (:px parent) 0))
++                                            (- (:py surf) (or (:py parent) 0))
++                                            (:pw surf) (:ph surf)])
++                (send! fd (:xdg-surf surf) 0 [(next-serial! state-atom)])
++                (swap! state-atom assoc-in [:clients fd :surfaces obj-id :configured?] true)))
+             ;; Initial xdg_toplevel configure handshake on first commit
+             (when (and (:toplevel surf) (not (:configured? surf)))
+               (swap! state-atom assoc-in [:clients fd :surfaces obj-id :configured?] true)
+@@ -323,6 +371,21 @@
+           (swap! state-atom assoc-in [:clients fd :objs xid] {:type :xdg_surface :surf sid})
+           (swap! state-atom assoc-in [:clients fd :surfaces sid :xdg-surf] xid)))
+ 
++      (= otype :xdg_positioner)
++      (if (= op 0)
++        (do (swap! state-atom update-in [:clients fd :objs] dissoc obj-id)
++            (send! fd 1 1 [obj-id]))
++        (swap! state-atom assoc-in [:clients fd :objs obj-id op] words))
++
++      (and (= otype :xdg_popup) (= op 0))
++      (do (swap! state-atom update-in [:clients fd :popups]
++            (fn [ids] (vec (remove #(= % (:surf obj)) ids))))
++          (swap! state-atom update-in [:clients fd :objs] dissoc obj-id)
++          (when (= (:ptr-surf @state-atom) [fd (:surf obj)])
++            (swap! state-atom assoc :ptr-surf nil :ptr-win nil))
++          (swap! state-atom assoc :dirty? true)
++          (send! fd 1 1 [obj-id]))
++
+       ;; xdg_surface
+       (= otype :xdg_surface)
+       (cond
+@@ -335,14 +398,17 @@
+           (swap! state-atom assoc-in [:clients fd :objs tid] {:type :xdg_toplevel :surf sid :xdg-surf obj-id})
+           (swap! state-atom assoc-in [:clients fd :surfaces sid :toplevel] tid))
+         (= op 2) ;; get_popup(pid, parent, pos)
+-        (let [pid (nth words 0)]
+-          (swap! state-atom assoc-in [:clients fd :objs pid] {:type :xdg_popup :surf (:surf obj)}))
++        (let [[pid parent pos] words sid (:surf obj)
++              placement (place-popup client (get-in client [:objs parent :surf]) (get-in client [:objs pos]))]
++          (swap! state-atom assoc-in [:clients fd :objs pid] {:type :xdg_popup :surf sid})
++          (swap! state-atom update-in [:clients fd :surfaces sid] merge placement {:popup pid})
++          (swap! state-atom update-in [:clients fd :popups] #(conj (or % []) sid)))
+         (= op 3) ;; set_window_geometry(x, y, w, h)
+         (let [s32 (fn [v] (if (> v 2147483647) (- v 4294967296) v))
+               gx (s32 (nth words 0))
+               gy (s32 (nth words 1))]
+           (swap! state-atom update-in [:clients fd :surfaces (:surf obj)]
+-            assoc :geo-x gx :geo-y gy)))
++            assoc :geo-x gx :geo-y gy :geo-w (nth words 2) :geo-h (nth words 3))))
+ 
+       ;; xdg_toplevel
+       (= otype :xdg_toplevel)
+diff -ru orig/ecwm/wm.ec new/ecwm/wm.ec
+--- orig/ecwm/wm.ec
++++ new/ecwm/wm.ec
+@@ -65,16 +65,16 @@
+     (vec
+       (filter
+         (fn [w]
+-          (and w
++          (and w (or (not (:desk? st)) (= (:owner w) (:current st)))
+                (cond
+                  (= ws :all)    true
+                  (= ws :apps)   (let [a (str/lower-case (str (:app-id w) " " (:title w)))]
+                                   (or (str/includes? a "chromium")
+                                       (str/includes? a "firefox")
+                                       (str/includes? a "browser")
+-                                      (not (str/includes? a "foot"))))
++                                      (and (not (str/includes? a "foot")) (not (str/starts-with? a "loom-p")))))
+                  (= ws :sys)    (let [a (str/lower-case (str (:app-id w) " " (:title w)))]
+-                                  (or (str/includes? a "foot")
++                                  (or (str/starts-with? a "loom-p") (str/includes? a "foot")
+                                       (str/includes? a "ectop")
+                                       (str/includes? a "shell")))
+                  (= ws :heavy)  (>= (or (:mem-mb w) 0) 64)
+@@ -90,7 +90,7 @@
+ (defn- compute-layout* [st]
+   (let [vw (:width st)
+         vh (:height st)
+-        work-y (+ bar-h 6)
++        work-y (or (:work-y st) (+ bar-h 6))
+         work-h (- vh work-y gap)
+         wins (visible-windows st)
+         n (count wins)
+@@ -127,7 +127,9 @@
+                                 (str/includes? app-lo "firefox")
+                                 (str/includes? app-lo "browser"))
+                 frac (or (get-in st [:widths (:id w)])
+-                         (cond (= (:app-id w) "loom-stage") 1.0
++                         (cond (and (= n 1) (or (:desk? st) (ec.sys/env "LOOM_TASK_NAME"))) 1.0
++                               (:desk? st) (get-in st [:config :column-width])
++                               (= (:app-id w) "loom-stage") 1.0
+                                is-browser? 0.68
+                                :else 0.48))
+                 cw (max 340 (int (* (- vw (* 2 gap)) frac)))]
+@@ -202,7 +204,8 @@
+         (when (and w (or (not= (:conf-w w) (:w r))
+                          (not= (:conf-h w) (:h r))))
+           (wl/send-toplevel-configure! state-atom (:fd w) (:xdg-surf w) (:toplevel w)
+-                                       (:w r) (:h r) (= (:id w) fid))
++                                       (max 1 (quot (:w r) (or (:scale w) 1)))
++                                       (max 1 (quot (:h r) (or (:scale w) 1))) (= (:id w) fid))
+           (swap! state-atom update-in [:windows (:wid r)]
+             assoc :conf-w (:w r) :conf-h (:h r)))))
+     layout))
+@@ -241,7 +244,9 @@
+                            (str/includes? app-lo "firefox")
+                            (str/includes? app-lo "browser"))
+                      0.68 0.48)
+-          cur (or (get-in @state-atom [:widths fid]) def-frac)
++          cur (or (get-in @state-atom [:widths fid])
++                  (when (:desk? @state-atom) (get-in @state-atom [:config :column-width]))
++                  def-frac)
+           nxt (cond (< cur 0.55) 0.68
+                     (< cur 0.80) 0.96
+                     :else 0.48)]
+@@ -409,6 +414,8 @@
+             (cond
+               (or (= app :firefox) (= app :browser) (= app :chromium))
+               (launch-app! "browser" [(or (ec.sys/env "ECWM_BROWSER") "chromium") url] "1536M")
++              (= app :apps) (launch-app! "apps" ["@apps"] "256M")
++              (= app :web) (launch-app! "web" ["@web"] "1536M")
+               (= app :foot)    (launch-app! "foot" [(or (ec.sys/env "ECWM_TERMINAL") "foot") "-T" "Enchant Shell"] "256M")
+               (= app :ectop)   (launch-app! "ectop" [(or (ec.sys/env "ECWM_TERMINAL") "foot") "-T" "ectop" "-e"
+                                                      (if (ec.sys/env "ECWM_LAUNCH") "top" "/run/current-system/sw/bin/ectop")] "256M")
+diff -ru orig/ecwm.ec new/ecwm.ec
+--- orig/ecwm.ec
++++ new/ecwm.ec
+@@ -9,7 +9,7 @@
+             [ecwm.wm :as wm]
+             [ecwm.shell :as shell]
+             [ecwm.loom :as loom]
+-            [ecwm.host :as host]))
++            [ecwm.host :as host] [ecwm.workspace :as desk]))
+ 
+ (defn- wl-socket-path []
+   (let [dir (or (ec.sys/env "XDG_RUNTIME_DIR") "/run/user/0")
+@@ -32,6 +32,8 @@
+ 
+ (defn- vnc-port [] (env-port "ECWM_VNC_PORT" 5900))
+ 
++(defonce cpu-sample (atom nil))
++
+ (defn- read-sys-telemetry []
+   (let [ram-pct
+         (try
+@@ -49,11 +51,16 @@
+           (catch _ 15))
+         cpu-pct
+         (try
+-          (let [la (ec.fs/read "/proc/loadavg")
+-                tok (first (remove str/blank? (str/split la " ")))
+-                v (try (read-string tok) (catch _ 0.1))]
+-            (min 100 (int (* v 40))))
+-          (catch _ 8))]
++          (let [line (first (str/split (ec.fs/read "/proc/stat") "\n"))
++                ticks (mapv read-string (take 8 (rest (remove str/blank? (str/split line " ")))))
++                total (reduce + 0 ticks)
++                idle (+ (nth ticks 3) (nth ticks 4))
++                prev @cpu-sample]
++            (reset! cpu-sample [total idle])
++            (if (and prev (> total (first prev)))
++              (max 0 (min 100 (- 100 (int (/ (* 100 (- idle (second prev))) (- total (first prev)))))))
++              0))
++          (catch _ 0))]
+     {:cpu-pct cpu-pct :ram-pct ram-pct}))
+ 
+ ;; ── Window Lifecycle Callbacks from Pure-Enchant Wayland Server ──────────────
+@@ -68,12 +75,15 @@
+         (swap! state-atom assoc-in [:windows wid]
+           (merge {:id wid :fd fd :surf-id surf-id :xdg-surf xdg-surf
+                   :toplevel toplevel :pid pid
++                  :owner (when (:desk? @state-atom) (desk/owner @state-atom (:cgroup cg)))
+                   :title (or (:title surf) "Window")
+                   :app-id (or (:app-id surf) "app")
+-                  :conf-w 0 :conf-h 0}
++                  :scale (or (:scale surf) 1) :conf-w 0 :conf-h 0}
+                  cg)))
+       (swap! state-atom update :order (fn [o] (conj (or o []) wid)))
+-      (wm/focus-window! state-atom wid)
++      (when (or (not (:desk? @state-atom))
++                (= (:current @state-atom) (get-in @state-atom [:windows wid :owner])))
++        (wm/focus-window! state-atom wid))
+       (wm/sync-window-sizes! state-atom))))
+ 
+ (defn- on-window-closed! [state-atom fd surf-id]
+@@ -82,8 +92,8 @@
+       (swap! state-atom update :windows dissoc wid)
+       (swap! state-atom update :order (fn [o] (vec (remove (fn [x] (= x wid)) o))))
+       (when (= (:focused @state-atom) wid)
+-        (let [nxt (first (:order @state-atom))]
+-          (swap! state-atom assoc :focused nxt)))
++        (do (swap! state-atom assoc :focused nil)
++            (wm/focus-window! state-atom (:id (last (wm/visible-windows @state-atom))))))
+       (wm/sync-window-sizes! state-atom)
+       (swap! state-atom assoc :dirty? true))))
+ 
+@@ -91,6 +101,9 @@
+   (let [wid (str fd ":" surf-id)]
+     (when (get-in @state-atom [:windows wid])
+       (swap! state-atom assoc-in [:windows wid k] v)
++      (when (= k :scale)
++        (swap! state-atom assoc-in [:windows wid :conf-w] 0)
++        (wm/sync-window-sizes! state-atom))
+       (swap! state-atom assoc :dirty? true))))
+ 
+ (defn- close-wl-client! [state-atom fd]
+@@ -99,7 +112,8 @@
+       (swap! state-atom update :windows dissoc wid)
+       (swap! state-atom update :order (fn [o] (vec (remove (fn [x] (= x wid)) o))))
+       (when (= (:focused @state-atom) wid)
+-        (swap! state-atom assoc :focused (first (:order @state-atom))))
++        (swap! state-atom assoc :focused nil)
++        (wm/focus-window! state-atom (:id (last (wm/visible-windows @state-atom)))))
+       (when (= (:ptr-win @state-atom) wid)
+         (swap! state-atom assoc :ptr-win nil))
+       (when (= (:ptr-btn-win @state-atom) wid)
+@@ -109,6 +123,7 @@
+   (when-let [c (get-in @state-atom [:clients fd])]
+     (doseq [[_ p] (:pools c)]
+       (when (:handle p) (try (ec.wl/munmap-pool (:handle p)) (catch _ nil)))))
++  (when (seq wids) (wm/sync-window-sizes! state-atom))
+   (ec.wl/close-client fd)
+   (swap! state-atom update :clients dissoc fd)
+   (swap! state-atom assoc :dirty? true))
+@@ -128,6 +143,12 @@
+   (let [op (first action)
+         arg (second action)]
+     (cond
++      (and (:desk? @state-atom) (contains? #{:panel :choose :sidebar :session :add :menu :step} op))
++      (desk/action! state-atom op arg)
++
++      (and (:desk? @state-atom) (= op :ws))
++      (desk/filter! state-atom arg)
++
+       (= op :ws)
+       (do (swap! state-atom assoc :workspace arg :scroll-target 0 :dirty? true)
+           (wm/sync-window-sizes! state-atom))
+@@ -150,7 +171,7 @@
+       (swap! state-atom update :copilot? not)
+ 
+       (= op :toggle-control)
+-      (swap! state-atom update :control? not)
++      (swap! state-atom assoc :control? (not (:control? @state-atom)) :menu? false :dirty? true)
+ 
+       (= op :cycle-theme)
+       (let [cur (:theme @state-atom)
+@@ -165,7 +186,7 @@
+           (wm/sync-window-sizes! state-atom))
+ 
+       (= op :toggle-shader)
+-      (swap! state-atom update-in [:shader-cfg arg] not)
++      (swap! state-atom #(-> % (update-in [:shader-cfg arg] not) (assoc :dirty? true :backdrop-key nil)))
+ 
+       (= op :launch)
+       (let [res (wm/eval-copilot! state-atom (str "(launch " arg ")"))]
+@@ -208,15 +229,26 @@
+         surf (when w (get-in st [:clients (:fd w) :surfaces (:surf-id w)]))
+         gx (or (:geo-x surf) 0)
+         gy (or (:geo-y surf) 0)
+-        sx (+ (max 0 (min (dec (:w hit-win)) (- px (:x hit-win)))) gx)
+-        sy (+ (max 0 (min (dec (:h hit-win)) (- py (:y hit-win)))) gy)]
+-    [sx sy]))
++        scale (or (:scale surf) 1)
++        sx (+ (quot (max 0 (min (dec (:w hit-win)) (- px (:x hit-win)))) scale) gx)
++        sy (+ (quot (max 0 (min (dec (:h hit-win)) (- py (:y hit-win)))) scale) gy)]
++    (let [c (get-in st [:clients (:fd w)])
++          x (- sx gx) y (- sy gy)
++          pop (some (fn [sid]
++                      (let [s (get-in c [:surfaces sid])]
++                        (when (and (= (:root s) (:surf-id w)) (:buf s)
++                                   (<= (:px s) x (+ (:px s) (:pw s)))
++                                   (<= (:py s) y (+ (:py s) (:ph s)))) s)))
++                    (reverse (:popups c)))]
++      (if pop
++        [(:id pop) (+ (- x (:px pop)) (or (:geo-x pop) 0)) (+ (- y (:py pop)) (or (:geo-y pop) 0))]
++        [(:surf-id w) sx sy]))))
+ 
+ (defn- send-leave-ptr-win! [state-atom]
+   (when-let [old-wid (:ptr-win @state-atom)]
+     (when-let [ow (get-in @state-atom [:windows old-wid])]
+       (when-let [oc (get-in @state-atom [:clients (:fd ow)])]
+-        (wl/send-pointer-leave! state-atom oc (:surf-id ow))))
++        (wl/send-pointer-leave! state-atom oc (or (second (:ptr-surf @state-atom)) (:surf-id ow)))))
+     (swap! state-atom assoc :ptr-win nil)))
+ 
+ (defn- handle-pointer! [state-atom ev now-ms]
+@@ -257,6 +289,8 @@
+     (when left-pressed?
+       (swap! state-atom update :ptr-ripples
+         (fn [rp] (vec (take-last 4 (conj (or rp []) {:x px :y py :ms now-ms}))))))
++    (when (and (:desk? @state-atom) (not (:panel @state-atom)) (< px (desk/side-width @state-atom)) (or scroll-up? scroll-dn?))
++      (desk/wheel! state-atom (if scroll-up? -2 2)))
+     (when (and (or scroll-up? scroll-dn?) (loom/inside? @state-atom px py))
+       (loom/wheel! state-atom (if scroll-up? -60 60)))
+ 
+@@ -281,14 +315,24 @@
+             (wl/send-pointer-button! state-atom rc now-ms 273 false)))))
+ 
+     ;; 2. RFB-only Noctalia shell hitboxes (WebSocket viewer handles its own DOM shell!)
+-    (if (and (not from-ws?) left-pressed? (shell/find-hit (:hits @state-atom) px py))
++    (if (:panel @state-atom)
++      (do
++        (send-leave-ptr-win! state-atom)
++        (when (or scroll-up? scroll-dn?) (desk/move! state-atom (if scroll-up? -1 1)))
++        (when left-pressed?
++          (let [act (:action (shell/find-hit (:hits @state-atom) px py))]
++            (desk/action! state-atom (or (first act) :panel) (second act)))))
++    (if (and left-pressed? (or (:menu? @state-atom) (and (:desk? @state-atom) (:control? @state-atom)))
++             (not (shell/find-hit (:hits @state-atom) px py)))
++      (swap! state-atom assoc :menu? false :control? false :dirty? true)
++      (if (and (not from-ws?) left-pressed? (shell/find-hit (:hits @state-atom) px py))
+       (let [h (shell/find-hit (:hits @state-atom) px py)]
+         (exec-shell-action! state-atom (:action h)))
+ 
+       ;; 3. Strip scroll on top bar (the sidebar scrolled itself above)
+-      (if (or (loom/inside? @state-atom px py)
+-              (and (or scroll-up? scroll-dn?) (< py wm/bar-h)))
+-        (if (loom/inside? @state-atom px py)
++      (if (or (and (:desk? @state-atom) (< px (desk/side-width @state-atom))) (loom/inside? @state-atom px py)
++              (and (or scroll-up? scroll-dn?) (< py (or (:work-y @state-atom) wm/bar-h))))
++        (if (or (and (:desk? @state-atom) (< px (desk/side-width @state-atom))) (loom/inside? @state-atom px py))
+           (send-leave-ptr-win! state-atom)
+           (let [st @state-atom
+                 delta (if scroll-up? -180 180)
+@@ -306,16 +350,16 @@
+                         (find-hit-window st px py))]
+           (if hit-win
+             (let [wid (:wid hit-win)
+-                  [sx sy] (surface-coords st hit-win px py)]
++                  [sid sx sy] (surface-coords st hit-win px py)]
+               (when (or left-pressed? right-pressed?)
+                 (wm/focus-window! state-atom wid false))
+               (when-let [w (get-in @state-atom [:windows wid])]
+                 (when-let [c (get-in @state-atom [:clients (:fd w)])]
+-                  (if (not= (:ptr-win @state-atom) wid)
++                  (if (or (not= (:ptr-win @state-atom) wid) (not= (:ptr-surf @state-atom) [(:fd w) sid]))
+                     (do
+                       (send-leave-ptr-win! state-atom)
+-                      (swap! state-atom assoc :ptr-win wid)
+-                      (wl/send-pointer-enter! state-atom c (:surf-id w) sx sy))
++                      (swap! state-atom assoc :ptr-win wid :ptr-surf [(:fd w) sid])
++                      (wl/send-pointer-enter! state-atom c sid sx sy))
+                     (when (or moved? left-pressed? right-pressed? middle-pressed?)
+                       (wl/send-pointer-motion! c now-ms sx sy)))
+                   (when left-pressed?
+@@ -332,7 +376,7 @@
+                   (when scroll-dn?
+                     (wl/send-pointer-axis! c now-ms 15)))))
+             ;; Pointer moved off all windows -> send wl_pointer.leave
+-            (send-leave-ptr-win! state-atom)))))))
++            (send-leave-ptr-win! state-atom)))))))))
+ 
+ (defn- handle-key! [state-atom ev now-ms]
+   (let [down? (:down ev)
+@@ -349,27 +393,59 @@
+                    (= kc 125)               (if down? (bit-or mods 64) (bit-and mods (bit-not 64)))
+                    :else mods)
+         super? (not= 0 (bit-and new-mods 64))
+-        alt?   (not= 0 (bit-and new-mods 8))]
++        alt?   (not= 0 (bit-and new-mods 8))
++        ;; Mirror Niri navigation while this surface owns the shortcuts.
++        kc (if (and (:desk? @state-atom) super? (not alt?)
++                    (zero? (bit-and new-mods 5)) (= :super (get-in @state-atom [:config :mod]))
++                    (when-let [c (get-in @state-atom [:host :c])] (:inhibiting? @c)))
++             (get {35 105 38 106 36 108 37 103 19 17} kc kc) kc)
++        mod?   (if (:desk? @state-atom)
++                 (if (= :alt (get-in @state-atom [:config :mod])) alt? super?)
++                 (or super? alt?))]
+     (swap! state-atom assoc :mods new-mods)
+     (cond
++      (and (:desk? @state-atom) down? mod? (= kc 25))
++      (desk/action! state-atom :panel :search)
++      (and (:desk? @state-atom) down? mod? (= kc 15))
++      (if (= :overview (:panel @state-atom))
++        (desk/move! state-atom 1)
++        (desk/action! state-atom :panel :overview))
++      (:panel @state-atom)
++      (when down? (desk/key! state-atom kc ks))
++      (and (:desk? @state-atom) down? mod? (= kc 48))
++      (desk/action! state-atom :sidebar nil)
++      (and (:desk? @state-atom) down? mod? (or (= kc 103) (= kc 108)))
++      (desk/action! state-atom :step (if (= kc 103) -1 1))
++      (and (:desk? @state-atom) down? mod? (= kc 28))
++      (desk/action! state-atom :menu nil)
++      (and (:desk? @state-atom) down? mod? (= kc 17) (not= 0 (bit-and new-mods 1)))
++      (desk/action! state-atom :add ["@web"])
++      (and (:desk? @state-atom) down? (= kc 1) (or (:menu? @state-atom) (:control? @state-atom)))
++      (swap! state-atom assoc :menu? false :control? false :dirty? true)
++
+       ;; Global WM / Copilot shortcuts (Alt or Super)
+-      (and down? (or super? alt?) (= kc 53)) ;; Super+/ or Alt+/ -> Copilot REPL
++      (and down? mod? (= kc 53)) ;; Super+/ or Alt+/ -> Copilot REPL
+       (swap! state-atom update :copilot? not)
+ 
+-      (and down? (or super? alt?) (= kc 106)) ;; Right -> next column
++      (and down? mod? (= kc 106)) ;; Right -> next column
+       (wm/focus-delta! state-atom 1)
+ 
+-      (and down? (or super? alt?) (= kc 105)) ;; Left -> prev column
++      (and down? mod? (= kc 105)) ;; Left -> prev column
+       (wm/focus-delta! state-atom -1)
+ 
+-      (and down? (or super? alt?) (= kc 33)) ;; F -> freeze focused cgroup
++      (and (:desk? @state-atom) down? mod? (= kc 33))
++      (let [mode (:mode @state-atom)]
++        (when (not= mode :monocle) (swap! state-atom assoc :before-max mode))
++        (exec-shell-action! state-atom [:mode (if (= mode :monocle) (or (:before-max @state-atom) :scroll) :monocle)]))
++
++      (and down? mod? (= kc 33)) ;; F -> freeze focused cgroup
+       (let [res (wm/toggle-freeze! state-atom (:focused @state-atom))]
+         (swap! state-atom assoc :copilot-out res :dirty? true))
+ 
+-      (and down? (or super? alt?) (= kc 17)) ;; W -> cycle column width
++      (and down? mod? (= kc 17)) ;; W -> cycle column width
+       (wm/cycle-width! state-atom)
+ 
+-      (and down? (or super? alt?) (= kc 44)) ;; Z -> time-travel undo
++      (and (not (:desk? @state-atom)) down? mod? (= kc 44)) ;; Z -> time-travel undo
+       (do (wm/undo-layout! state-atom) (wm/sync-window-sizes! state-atom))
+ 
+       ;; Copilot REPL text input when overlay is open
+@@ -441,12 +517,15 @@
+         cfg (:shader-cfg st)
+         pal (sh/palette th)]
+     ;; 1. First-Party Aurora Mesh Backdrop Shader
+-    (sh/render-backdrop-cached! state-atom fb vw vh now-ms t th cfg (loom/chrome st))
++    (if (:desk? st)
++      (sh/render-backdrop-cached! state-atom fb vw vh now-ms t th cfg (desk/chrome st))
++      (sh/render-backdrop-cached! state-atom fb vw vh now-ms t th cfg (loom/chrome st)))
+ 
+     ;; 2. Composite Wayland Windows (Scrolling Strip / Tile / Monocle)
++    (when-not (:panel st)
+     (let [layout (wm/compute-layout st)
+           fid (:focused st)]
+-      (when (empty? layout)
++      (when (and (not (:desk? st)) (empty? layout))
+         (let [x0 (wm/work-x st)
+               cx (+ x0 (max 16 (int (/ (- vw x0 600) 2))))
+               cy (max 120 (int (/ (- vh 180) 2)))]
+@@ -474,7 +553,17 @@
+             ;; Window background + Zero-copy wl_shm client buffer blit
+             (ec.gfx/fill-rect fb wx wy ww wh 0xff0b1120)
+             (when-let [c (get-in st [:clients (:fd w)])]
+-              (blit-surface-tree! state-atom fb (:fd w) c (:surf-id w) ox wy wx wy ww wh now-ms))
++              (blit-surface-tree! state-atom fb (:fd w) c (:surf-id w)
++                (- ox (* (:scale w) (or (get-in c [:surfaces (:surf-id w) :geo-x]) 0)))
++                (- wy (* (:scale w) (or (get-in c [:surfaces (:surf-id w) :geo-y]) 0)))
++                wx wy ww wh now-ms)
++              (doseq [sid (:popups c)]
++                (let [s (get-in c [:surfaces sid])]
++                  (when (= (:root s) (:surf-id w))
++                    (blit-surface-tree! state-atom fb (:fd w) c sid
++                      (+ ox (* (:scale w) (- (:px s) (or (:geo-x s) 0))))
++                      (+ wy (* (:scale w) (- (:py s) (or (:geo-y s) 0))))
++                      wx wy ww wh now-ms)))))
+             ;; First-Party Frozen-Tint Shader when window's ecinit cgroup is frozen!
+             (when (:frozen? w)
+               (sh/render-frozen-overlay! fb wx wy ww wh t cfg))))))
+@@ -494,8 +583,14 @@
+         (sh/glow-pill! fb sx ty seg-w 4 {:radius 2 :fill (:accent pal) :border 0
+                                          :glow (sh/with-alpha (:accent pal) 0xcc) :spread 10})))
+ 
++    )
++    (when (:panel st)
++      (doseq [[fd c] (:clients st) [sid surf] (:surfaces c)]
++        (when (seq (:frame-cbs surf))
++          (wl/send-frame-done! fd (:frame-cbs surf) now-ms)
++          (swap! state-atom assoc-in [:clients fd :surfaces sid :frame-cbs] []))))
+     ;; 3. Pure-Enchant Noctalia Bar, Control Center & Harness Copilot Overlay
+-    (swap! state-atom assoc :hits (shell/render! fb st))
++    (swap! state-atom assoc :hits (if (:desk? st) (desk/render! fb st) (shell/render! fb st)))
+ 
+     ;; 4. First-Party Post-Process Night-Light Shader
+     (sh/render-post-process! fb vw vh th cfg)
+@@ -645,6 +740,20 @@
+     (cond
+       (= op 'attach-host) (host/attach! state-atom (second form))
+       (= op 'detach-host) (host/detach! state-atom)
++      (and (:desk? @state-atom) (= op 'desk)) (desk/sync! state-atom (second form))
++      (and (:desk? @state-atom) (= op 'reload)) (desk/reload! state-atom)
++      (and (:desk? @state-atom) (= op 'projects)) (ec.json/encode (get-in @state-atom [:config :projects]))
++      (= op 'task-windows)
++      (let [st @state-atom]
++        (ec.json/encode
++          {:panel (when (:panel st) (name (:panel st))) :query (:query st)
++           :attached (host/attached? st) :path (get-in st [:host :path])
++           :width (:width st) :height (:height st) :scale (:density st)
++           :capturing (boolean (when-let [c (get-in st [:host :c])] (:inhibiting? @c)))
++           :font (get-in st [:config :font-size]) :sidebar (:work-x st) :current (:current st)
++           :windows (mapv (fn [w] {:owner (:owner w) :bufferScale (:scale w) :app (:app-id w) :title (:title w) :pid (:pid w)
++                                   :focused (= (:focused st) (:id w))})
++                          (vals (:windows st)))}))
+       (= op 'host) (let [st @state-atom h (:host st)]
+                      (pr-str {:attached (host/attached? st)
+                               :path (:path h)
+@@ -663,7 +772,11 @@
+ (defn- handle-wm-rpc! [state-atom rpc-fd]
+   (when-let [cfd (ec.unix/accept rpc-fd)]
+     (try
+-      (let [req (or (ec.unix/read cfd 8192) "(status)")
++      (let [req (loop [n 0]
++                  (or (ec.unix/read cfd 8192)
++                      (if (< n 5)
++                        (do (ec.proc/sleep 1) (recur (inc n)))
++                        "(status)")))
+             res (or (host-rpc state-atom req) (wm/eval-copilot! state-atom req))]
+         (ec.unix/write cfd (str res "\n")))
+       (catch e (try (ec.unix/write cfd (str "err: " e "\n")) (catch _ nil))))
+@@ -780,14 +893,20 @@
+   "Once the host has stopped resizing us, make its size ecwm's output size."
+   [state-atom fbs fb-atom out-atom now]
+   (let [st @state-atom hs (:host st)]
+-    (when-let [[w h] (:pending-size hs)]
++    (when-let [[lw lh] (:pending-size hs)]
+       (when (>= (- now (:resize-at hs 0)) host/resize-settle-ms)
+         (host/clear-pending-size! state-atom)
+-        (when (and (pos? w) (pos? h) (or (not= w (:width st)) (not= h (:height st))))
+-          (reset! fb-atom (fb-for-size! fbs w h))
+-          (reset! out-atom (fb-for-size! fbs w h :out))
+-          (swap! state-atom assoc :width w :height h :backdrop-key nil :dirty? true :cursor-box nil)
+-          (wm/sync-window-sizes! state-atom))))))
++        (let [[w h] (host/physical hs lw lh)]
++          (swap! state-atom assoc :logical-w lw :logical-h lh :density (/ (double w) lw) :dirty? true)
++          (swap! state-atom assoc-in [:host :scaled?] true)
++          (when (and (pos? w) (pos? h) (or (not= w (:width st)) (not= h (:height st))))
++            (reset! fb-atom (fb-for-size! fbs w h))
++            (reset! out-atom (fb-for-size! fbs w h :out))
++            (swap! state-atom assoc :width w :height h :backdrop-key nil :dirty? true :cursor-box nil)
++            (wm/sync-window-sizes! state-atom))
++          (when (:desk? st)
++            (wl/update-outputs! @state-atom)
++            (desk/resize! state-atom)))))))
+ 
+ (defn- frame-due? [st now]
+   (and (or (:dirty? st) (:cursor-dirty? st))
+@@ -811,6 +930,8 @@
+           rpc-fd (try (ec.unix/listen (wm-rpc-path)) (catch _ -1))
+           now0 (ec.time/monotonic)
+           state-atom (atom {:width w :height h
++                            :desk? (some? (ec.sys/env "ECWM_MODEL"))
++                            :config desk/defaults :requests [] :offset 0 :sessions [] :density 1.0
+                             :start-ms now0
+                             :theme :night
+                             :mode :scroll
+@@ -894,7 +1015,7 @@
+           (when (and lfd (ready? lfd))
+             (loom/on-readable! state-atom now))
+           (loom/tick! state-atom now)
+-          (sync-work-x! state-atom)
++          (when-not (:desk? @state-atom) (sync-work-x! state-atom))
+           ;; 1. Accept new Wayland clients
+           (when (ready? wl-fd)
+             (loop []

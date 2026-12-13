@@ -1,0 +1,15 @@
+;; Compatibility imports for personal Loomux init files.
+(ns loom.mux.jobs (:require [stellar.core.jobs :as engine]))
+
+(def install! engine/install!)
+(def status engine/status)
+(def runs engine/runs)
+(def run-cards engine/run-cards)
+(def dry-run engine/dry-run)
+(def def-agent! engine/def-agent!)
+(def def-source! engine/def-source!)
+(def def-publisher! engine/def-publisher!)
+(def run-item! engine/run-item!)
+(def poll-now! engine/poll-now!)
+(def publish! engine/publish!)
+(def dismiss! engine/dismiss!)

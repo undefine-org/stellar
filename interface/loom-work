@@ -1,0 +1,92 @@
+#!/usr/bin/python3
+"""Open Loom on Work, or switch between it and the last local window."""
+
+import fcntl
+import json
+import os
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+
+def niri(*args):
+    return json.loads(sp.check_output(["niri", "msg", "-j", *args]))
+
+
+def focus(window_id):
+    sp.run(
+        ["niri", "msg", "action", "focus-window", "--id", str(window_id)], check=True
+    )
+
+
+def main():
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    previous = runtime / "loom-work.previous"
+    windows = niri("windows")
+    here = next((w["id"] for w in windows if w["is_focused"]), None)
+    loom = next(
+        (w for w in windows if (w["app_id"] or "").startswith("loom-workspace-delta-")),
+        None,
+    )
+    if loom and loom["is_focused"]:
+        if "--toggle" in sys.argv:
+            back = previous.read_text() if previous.exists() else ""
+            if any(str(w["id"]) == back and w["id"] != here for w in windows):
+                focus(back)
+            else:
+                sp.run(["niri", "msg", "action", "focus-window-previous"], check=True)
+        return
+    if here is not None:
+        previous.write_text(str(here))
+    if loom:
+        focus(loom["id"])
+        return
+
+    # Repeated presses during SSH startup must not open competing viewers.
+    with (runtime / "loom-work.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        proc = sp.Popen(
+            [
+                "waypipe",
+                "ssh",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=8",
+                "-o",
+                "ServerAliveInterval=15",
+                "-o",
+                "ServerAliveCountMax=2",
+                "work",
+                "loom-mux",
+                "desktop",
+            ]
+        )
+        # Once mapped, Niri owns focus. A new viewer may be needed as soon
+        # as that window closes, even if the old SSH process is winding down.
+        for _ in range(100):
+            if proc.poll() is not None:
+                break
+            time.sleep(0.15)
+            if any(
+                (w["app_id"] or "").startswith("loom-workspace-delta-")
+                for w in niri("windows")
+            ):
+                break
+    if proc.wait():
+        sp.run(
+            [
+                "notify-send",
+                "Loom on Work",
+                "Connection ended. Press Super+Space to reconnect.",
+            ],
+            check=False,
+        )
+
+
+if __name__ == "__main__":
+    main()

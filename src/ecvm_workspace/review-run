@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+src=$(cd "$(dirname "$0")" && pwd)
+sdk=${STELLAR_ECVM_SDK:?select the packages/ecvm directory in Enchant}
+export ECVM_BUILD_HOST=${STELLAR_ECVM_HOST:?set a trusted SSH alias}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir "$tmp/project"
+bash "$src/review-pack" "$tmp/project" "$1" "$2"
+cp "$src/review-setup" "$tmp/project/"
+echo '{}' > "$tmp/config.json"
+export STELLAR_REVIEW_SRC=$src
+"$sdk/scripts/with-workspace" "$tmp" "${LOOM_TUI_EC:-enchant-native}" --cold -p "$sdk/src" -p "$src" run "$src/review-main.ec" -- "$@"

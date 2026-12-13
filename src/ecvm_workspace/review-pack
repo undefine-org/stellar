@@ -1,0 +1,12 @@
+# Only the two revisions and merge-base boundary cross SSH. Never check out
+# untrusted PR content on Work or import its workspace configuration.
+set -euo pipefail
+dest=$1 repo=$2 mirror=$3
+[[ $repo =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ ]]
+jq -e --arg repo "$repo" '.source == "github-prs" and .vars.repo == $repo' run.json >/dev/null
+head=$(jq -er .vars.head_sha run.json)
+base=$(jq -er .vars.base_sha run.json)
+[[ $head =~ ^[a-f0-9]{40}$ && $base =~ ^[a-f0-9]{40}$ ]]
+git -C "$mirror" merge-base --all "$head" "$base" >"$dest/boundary"
+printf '%s\n' "$head" "$base" | GIT_SHALLOW_FILE="$dest/boundary" \
+    git -C "$mirror" pack-objects --stdout --revs >"$dest/review.pack"

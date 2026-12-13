@@ -1,0 +1,105 @@
+#+title: Loomux Roster — Wave 2, Wave 3 & Beyond
+#+subtitle: Deep architectural notes on every candidate capability (ready to bind into a private Team Machine Place)
+#+author: Loomux / Enchant Native
+#+date: 2026-12-09
+#+property: :loomux/scope roster
+#+property: :loomux/backend enchant-native+libghostty-vt
+
+* Overview
+This living =.ec.org= dossier documents every Loomux Wave 2 and Wave 3 capability — what is already live, what is implemented now, and deeper explanations of the optional/deferred ideas so you can decide which ones earn a place in your daily workflow.
+
+You can read this file right inside Loomux without leaving your terminal or phone:
+- TUI: =Ctrl+g f= (or =Alt+x= → =peek-file=) → =ROSTER.ec.org=
+- Mobile: tap =📄 Peek= in the omnibar or Sessions view
+
+* Shipped & Live Now
+- *Unified Enchant Native Multiplexer*: single-process =loom-mux= + =libghostty-vt.so= + zero-drop =SCM_RIGHTS= reload handoff.
+- *One-Command Session Rescue* (=rescue.ec=): the daemon records which Claude/Codex conversation runs in each pane; after a crash or restart =Alt+x= → =rescue-sessions= (or =loom-mux rescue=) reopens every lost one in its folder with its flags. Deliberately closed tabs are never resurrected.
+- *Upstream =ec.harness=*: zero-BEAM, zero-subprocess async LLM runtime powering 1.5s-debounced tab auto-titling + scramble animation, 1-line summaries, 1-tap reply chips, Station Inbox =✦ Brief=, and in-process =.bl.org= Copilot (=Ctrl+g h= / =@= / =Ctrl+g r=).
+- *Structured Prompt Templates & Macro Library* (=def-prompt!=): built-in + =~/.config/loom-mux/init.ec= prompts automatically driving both =Alt+x= and Mobile quick actions (zero hardcoded buttons).
+- *Now Triage View + Archive & Park*: full-context =Now= view combining Needs-You panes, active sessions, unread Station Inbox (with 1-tap Archive), and a collapsible =Parked= drawer.
+- *Smart Project Roster*: depth-3 git repo discovery across =~/code= and =~/projects= + =def-project!= + focused-tab =cwd= default on new session.
+- *Simple =.ec.org= / File Peek Overlay*: read =.ec.org=, =.bl.org=, and =copilot.bl.org= in-place in TUI and Mobile.
+- *Proactive Watchdogs + Android v1.3.0*: =def-watchdog!= + lock-screen summaries + dynamic 1-tap chip actions + *Offline-First On-Device Enchant REPL Action Queue* (=libenchant_android.so=).
+- *Native Team Machine & Datom Sync*: pure-Enchant =tm/*= tab-to-Place/Task linking and =.ec.org= dossier sync.
+
+* Wave 2 Roster — Deeper Descriptions (Deferred / Optional)
+
+** 1. Visual Diff & PR Review Drawer (Deferred)
+*** What it is
+A slide-over drawer inside the TUI and Mobile app showing =git diff= for the active tab's repo, hunk-by-hunk, with 1-tap actions: *Approve hunk*, *Revert hunk*, or *Send hunk to agent with a comment*.
+*** Why it could be useful
+Right now, reviewing what an autonomous agent changed means switching to a shell or =git diff= inside a narrow mobile terminal. A hunk-level drawer turns phone review into Tinder-style diff triage.
+*** Why it's deferred
+Not needed right now — you can already inspect changes via the agent or =:review-diff= prompt template.
+
+** 2. Semantic Error & Test-Failure Jump List (Deferred)
+*** What it is
+A background =def-detector!= + =ec.harness= parser that watches compiler/test output across all tabs (Cargo, Nix, Enchant, TypeScript, pytest), extracts structured ={:file :line :message}= diagnostics, and populates a single cross-tab "Failures" list.
+*** Why it could be useful
+When 4 agents are running tests in parallel, you don't have to scroll 4 terminals to find which test failed — one tap opens the exact file/line in Peek or dispatches a targeted fix prompt.
+
+** 4. Broadcast / Swarm Fan-Out Mode (Explained in Detail)
+*** What it actually means
+Suppose you have 3–5 agents open across related repos (for example: =beam-lisp--execution-protocol=, =workstation=, and =team-machine-next=), OR you want to test two different approaches to a hard bug simultaneously (say, Claude in tab A and Codex in tab B on the same repo).
+
+*Broadcast / Swarm Fan-Out* lets you:
+1. Check/select a subset of tabs (or pick a project group / tag).
+2. Type *one* prompt (e.g., *"Check if any Nix flake still references BEAM and list the exact lines"* or *"Implement fix X on a new worktree"*).
+3. Loomux sends that prompt to all selected tabs simultaneously (=loom.mux/broadcast!= already exists as a primitive!).
+4. As each agent finishes, Loomux renders a *Comparison Card*: each agent's 1-line =ec.harness= summary, status, and changed-file count side by side so you can pick the winner or merge insights in 10 seconds.
+
+*** When it shines
+- Cross-repo audits (e.g. checking all 4 repos for a deprecated API or stale config).
+- Competitive / parallel exploration: ask Agy + Claude + Codex the same architectural question and compare their summaries without copy-pasting 3 times.
+- Fleet-wide hygiene: *"Run tests and report pass/fail"* across all active project tabs at once.
+
+* Wave 3 Roster — Deeper Descriptions (Deferred / Optional)
+
+** 1. Bitemporal Session Time-Travel Scrubber (Explained in Detail)
+*** What it actually means
+Loomux *already* captures immutable VT snapshots (=*snapshots*=) whenever a pane transitions state (prompt sent → working → blocked → done). Right now those snapshots are only accessible via =loom-mux snapshots <pane>= or =/api/snapshots=.
+
+The *Time-Travel Scrubber* puts a visual timeline bar at the bottom of a pane (in TUI and Mobile) where each tick is a snapshot:
+- Drag backward 3 turns to see *exact* terminal output from 10 minutes ago (even if the agent overwrote the screen with an alt-screen TUI or cleared scrollback).
+- Hit *Fork here* to spawn a new agent tab seeded with the exact context from that earlier moment if the agent went down a rabbit hole.
+- Diff two snapshots (*"what changed on screen between turn 4 and turn 5?"*).
+
+*** Why it's uniquely possible in Loomux
+Because =loom-mux= owns =libghostty-vt.so= in-process AND runs Enchant (which natively speaks bitemporal Datom timelines), every terminal screen is just an immutable value in memory — zero disk bloat, millisecond scrubbing.
+
+** 2. Full Cross-Host Tailnet Mesh Tab Federation (Explained in Detail)
+*** What it actually means
+Today, =loom-mux mesh add laptop 100.x.y.z 7744= lets you *read*, *grep*, and *send keys* to panes on another machine on your Tailnet.
+
+*Full Federation* takes the next step:
+- Your laptop, workstation (=work=), and any build server appear as *one unified tab bar* and *one mobile app*.
+- You can spawn a new Claude/Agy tab *on another host* from your phone (=Host: work | laptop | buildbox=).
+- If you close your laptop, its tabs gracefully show as =offline (queued)= and re-sync the moment it wakes up.
+- One-tap *Migrate tab*: rsync/git-stash a branch and hand the conversation from your laptop to =work= when you need heavy CPU/RAM.
+
+*** Why it's useful
+You never think *"which SSH host did I leave that agent on?"* — your entire Tailnet behaves like a single distributed Lisp machine.
+
+** 5. Shared Read-Only / Pair-Programming Web Links (Explained in Detail)
+*** What it actually means
+Generate a short-lived capability URL on your Tailnet (e.g. =http://100.x.y.z:7744/share/<token>=) scoped strictly to *one single pane or tab*:
+- *Read-only mode*: a teammate (or a second screen/iPad) can watch a live agent run in real time without access to your other tabs, inbox, or REPL.
+- *Co-drive mode* (optional): grant temporary keyboard/prompt input on that one pane for live pair-debugging, revocable with one click.
+
+* Additional High-Value Ideas Worth Considering
+
+** A. Morning / Resume Briefing (=loom-mux briefing= / Mobile =☀ Briefing=)
+One tap (or automatic on first morning attach) runs =ec.harness= across all =Active=, =Parked=, and unread =Station Inbox= items to produce a 5-bullet *Executive Brief*: what finished overnight, what's blocked on you, which parked items are now unblocked, and the #1 thing to touch first.
+
+** B. Voice-to-Prompt + Auto-Clean on Android
+A hold-to-talk mic button in the Android app that transcribes rambling voice notes (while walking) and passes them through =ec.harness= to turn *"uh yeah tell the beam-lisp tab to check why the verify pass is slow and maybe cache it"* into a crisp, structured prompt before dispatching.
+
+** C. Cost, Token & Runtime Telemetry Strip
+Lightweight per-tab and daily counters (wall time, active working time, DeepSeek micro-calls, estimated API spend) exposed as a built-in =def-work-card!= so you can spot runaway loops early.
+
+** D. Git Worktree Auto-Isolation for Parallel Agents
+When launching a second agent in a project that already has an active agent, offer a 1-tap *"New git worktree"* toggle so two agents never stomp on each other's uncommitted edits in the same working directory.
+
+** E. Live =init.ec= Scratchpad inside Mobile & TUI
+An interactive buffer for editing =~/.config/loom-mux/init.ec= with instant syntax check (=ec verify=) + hot-reload button so you can add new prompt templates, watchdogs, or work cards directly from your phone.

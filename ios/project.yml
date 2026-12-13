@@ -1,0 +1,26 @@
+name: Loomux
+options:
+  bundleIdPrefix: org.ora
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Loomux:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+        excludes:
+          - "*.h"
+      - path: Resources
+        optional: true
+        buildPhase: resources
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.ora.loomux
+        SWIFT_VERSION: "5.9"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""

@@ -1,0 +1,323 @@
+#+title: A seat for everyone
+#+subtitle: Stellar, the programmable environment in which people and agents work together
+#+date: 2026-12-13
+
+* Saturday morning
+
+Thirty people have signed up for a workshop. There are twenty-four chairs.
+
+Can everyone attend?
+
+You could find a bigger room. You could teach the workshop twice. One costs
+money, the other costs a second morning. A person who knows the neighborhood
+might know that the larger room has stairs and one of the guests uses a
+wheelchair. None of that appears in the numbers.
+
+Here is a good first division of labor. Ask a helper to count the seats.
+Keep the decision about how to welcome everyone.
+
+* Take a turn
+
+If Stellar is installed, type =stellar tour= in a terminal and press Enter.
+On a Linux computer with Nix and this project, open the project folder in a
+terminal and enter this line instead.
+
+#+begin_src sh
+nix run .#stellar -- tour
+#+end_src
+
+The first build may need an internet connection. The exercise itself works
+offline. You need no account. You will see the count, then a choice.
+
+- Press 1 for a room with thirty-six seats.
+- Press 2 to divide the guests into two equal groups.
+
+Read the second report. Then look at the first one again. Did the helper
+change its story about the first room?
+
+The exercise runs two real Stellar jobs. A small counting program plays the
+helper. No model guesses the answer. The program makes no reservation and
+sends no invitation. A temporary workspace closes when you leave. The ordinary
+workspace you use for your own work keeps its history.
+
+* The part you can change
+
+Open =examples/tour/meeting.ec.org= in a text editor. Look for these lines.
+
+#+begin_example
+:PEOPLE: 30
+:SEATS: 24
+:GROUPS: 1
+#+end_example
+
+One line states how many people want to come. Another tells us what the
+room can hold. The third records a choice about how to organize the event.
+They look alike on the page, yet they answer different questions.
+
+Choosing two groups changes the last line to =:GROUPS: 2=. The helper can
+now tell you that the largest group needs fifteen seats. You have nine spare
+places each time. That leaves a second question. Can the teacher stay?
+
+This is the first principle of Stellar. A result should leave a person in a
+position to make the next decision. A promise to book a room, a calculation
+about its capacity and the fact that someone booked it must be distinguishable.
+
+* A shared place for the work
+
+Suppose you go home and someone else takes over. What do they need to know?
+
+1. What question were we trying to answer?
+2. What did the helper know when it answered?
+3. What did it do, and where is the evidence?
+4. What remains open, and who can decide it?
+
+A recording of every keystroke is a cumbersome way to answer those questions.
+A short report next to the exact plan that produced it is much easier to use.
+
+Stellar gives that arrangement a name, a workspace. A person can work there
+directly. A program that acts on someone's behalf is an agent. Both can leave
+work for another participant to examine. A window gives you a view into the
+workspace. Closing the window need not interrupt a calculation.
+
+* Naming the moving parts
+
+A *job* is a reusable instruction. Check the seating plan. A *run* is one
+occasion when we ask for that check. The original room and the revised plan
+deserve separate runs. A second try after a machine fails is an *attempt*
+within a run. A report saved by an attempt is an *artifact*.
+
+That vocabulary makes an important distinction possible. Trying again after
+a power failure should answer the same question. Changing the number of seats
+asks a new one. Repeating a booking because the acknowledgement was lost
+could leave us paying twice.
+
+* The book is also the program
+
+The block below runs during the tour. Stellar reads this very document as
+its personal setup file. The surrounding prose is for readers. The separate
+meeting document supplies data. We can give someone the job of updating the
+attendance count without asking them to edit the counting program.
+
+The largest group has the total divided by the number of groups, rounded
+up. Try thirty-one people in two groups on paper. Ignoring the remainder
+would leave the thirty-first person without a chair.
+
+#+begin_src ec
+(ns stellar.tour
+  (:require [stellar.jobs :as jobs]))
+
+(defn quantity [props key]
+  (let [text (get props key)]
+    (when-not (and (string? text) (re-matches #"[1-9][0-9]{0,5}" text))
+      (throw (str "Expected a positive whole number for " key)))
+    (let [number (Integer/parse text 10)]
+      (if (int? number) number (elem number 0)))))
+
+(defn seating-report [props]
+  (let [people (quantity props "PEOPLE")
+        seats  (quantity props "SEATS")
+        groups (quantity props "GROUPS")
+        needed (quot (+ people (- groups 1)) groups)
+        spare  (- seats needed)]
+    (str "  " people " people in " groups (if (= groups 1) " group" " groups")
+         ". The largest group needs " needed " seats.\n"
+         "  " seats " seats available. "
+         (cond (< spare 0) (str "Short by " (- 0 spare) ".")
+               (= spare 0) "Everyone fits exactly."
+               :else (str "Everyone fits with " spare " to spare.")))))
+
+(jobs/install! "meeting.ec.org" {:trusted-local true})
+(jobs/agent! "count-seats"
+  {:detached true
+   :command (fn [{:keys [props]}]
+              (str "printf '%s\\n' '" (seating-report props) "' > report.ec.org"))})
+#+end_src
+
+* What makes an environment programmable?
+
+Try this change in a personal copy. Perhaps the teacher always brings an
+assistant. Two chairs must stay free for the hosts. Change the calculation
+of =spare= to =(- (- seats needed) 2)=. The count for two groups now leaves
+seven spare chairs. Changing a number describes an event. Changing a rule
+teaches the workspace how your organization works.
+
+To try the edited rule from the checkout after =nix build .#stellar=, use
+a writable copy in the project directory. Run the third line after editing
+the copy. The command uses your local copy of the book as trusted code.
+
+#+begin_src sh
+cp research/2612-stellar-together.ec.org my-workshop.ec.org
+"$EDITOR" my-workshop.ec.org
+bash tools/tour.sh "$PWD/result/bin/stellar" "$PWD/my-workshop.ec.org" "$PWD/examples/tour/meeting.ec.org" groups
+#+end_src
+
+A team can share a vocabulary of such rules. Enchant calls a named collection
+of definitions a namespace. The line requiring =stellar.jobs= makes the job
+functions available under the short name =jobs=. The line registering
+=count-seats= supplies the particular ability needed for this workshop.
+Our setup file can import the team rules and add personal choices. The
+workbench does not need a special workshop edition.
+
+This arrangement has a cost. Trusted setup can do everything your account
+can do. The exercise deliberately uses a private agenda, a temporary home,
+a fixed program and validated whole numbers. A temporary home does not
+isolate hostile code. Never import an agenda that other people can edit as
+your setup program. Treat their document as data.
+
+* From a decision to a record
+
+Read =tools/tour.sh= next. It creates a disposable home, copies this book as
+=init.ec.org= and starts the packaged daemon, the background program that
+owns the workspace. Each check runs =stellar jobs run seating=. The tour
+changes the working copy of the agenda between calls. It waits for the
+recorded result and verifies that the earlier report remains unchanged.
+
+The date in the agenda lies far in the future so the scheduler will leave
+the exercise to the reader. The two actions you saw are explicit runs.
+Inside the workspace each has a folder under =~/.local/state/stellar/runs=.
+Here is how to read the evidence in a normal, persistent workspace.
+
+| Question | Where to look |
+|----------+---------------|
+| What did the author write? | job.ec.org |
+| What inputs and permissions were accepted? | admission.json and input.json |
+| What happened, in what order? | facts.jsonl |
+| What instructions reached this attempt? | attempts/<id>/prompt.md |
+| What did it return? | report.ec.org and the attempt transcript |
+| Was publication attempted or confirmed? | review.attempt and review.sent for GitHub reviews |
+
+The agenda describes what we want next. Admission records what we accepted
+then. A newly granted permission must never expand a previously admitted
+attempt. Revocation must still reach work already in progress. This is why
+we retain old inputs and consult current authority before a sensitive action.
+
+* The same problem in a software team
+
+Replace the workshop plan with a proposed code change. An agent can reproduce
+a bug, test an edit and leave a draft. The decision to publish a review or
+change the author's branch carries consequences outside the workspace.
+
+Imagine a repository owner granting automatic comments on one repository
+for an hour, up to a hundred guest commands. A particular job requests only
+a draft. Its effective permission to publish is empty. Editing that document
+after the run starts must not turn a private draft into a public comment.
+
+With an authorized comment, the host still checks the job, repository, pull
+request, head and base revisions, active attempt, deadline and current
+permission. Removing the comment permission can leave the draft available.
+Revoking the attempt stops further authorized actions by that attempt.
+Something already sent cannot be recalled this way.
+
+A lost reply is a special kind of failure. The request may have succeeded.
+Record the intent before dispatch, preserve the proposed content, and seek
+a receipt before considering a retry. The same rule would have prevented
+paying for the second room twice. See [[file:../JOBS.md][the review guide]] for the permissions
+supported by your build.
+
+** What does permission to fix mean?
+
+Suppose the reviewer changes a number in the seating program. A draft helps
+the author understand the error. A suggestion offers a replacement line.
+A commit actually changes what the team will run next. These are three
+different promises. In Stellar, permission to do the first two never grants
+the third.
+
+With =pr.push= selected in both the trusted policy and the job, the guest
+can stage ordinary edits. The host reads the proposed files, checks their
+Git object identifiers and looks up the branch again. It asks for one
+commit only if the branch still points at the reviewed revision. The
+commit and the public review are alternative outcomes of one attempt.
+If the author pushed in the meantime, start a fresh review. A valid hash
+tells us which bytes would be sent. It cannot tell us whether the person
+who needs a wheelchair can reach the workshop.
+
+* Two clocks
+
+An agent needs both authority to act and somewhere to work. These expire
+independently. An ECVM lease keeps a virtual machine alive while a client
+renews it. A Stellar grant determines what an attempt may do. Renewing a
+lease must never renew an expired grant. Losing a machine must never erase
+the record of an external action.
+
+The native ECVM protocol gives each machine a command sequence. A worker
+serializes commands and checks the completed sequence after an uncertain
+reply. A coordinator must also distinguish attempts of the same run. If a
+machine disappears and its replacement finishes, the old result is useful
+evidence. The old machine no longer gets to choose the final outcome.
+
+These are different responsibilities. ECVM knows when a guest can be
+reclaimed. Stellar knows whether the person who requested the work still
+wants it and whether it is safe to proceed.
+
+* From one workshop to five hundred
+
+This section sets acceptance criteria for the fleet being built. The tour
+above exercises a local worker. It says nothing about the capacity of a VM
+host.
+
+Suppose five hundred checks arrive, a teacher wants an interactive session
+and one host becomes unreachable. Starting everything in arrival order may
+make the interactive session unusable. Counting the unreachable guests as
+free may allocate the same capacity twice. Refusing every job until the host
+returns would waste all the other machines.
+
+Reserve some capacity for people. Share the rest across projects. Keep an
+unreachable guest's reservation until reconciliation. Explain a delay in
+terms the person can act on, such as a busy project, an exhausted budget or
+a missing machine. A replayable event history should let an operator explain
+a decision using the information available at the time.
+
+At 20, 100 and 500 simulated attempts, inject lost acknowledgements,
+duplicate submissions, stale completions, restarts and exhausted quotas.
+Measure useful completions, wait time per project and peak reservations.
+Then repeat a bounded trial on provisioned machines. State explicitly which
+results came from simulation. A simulation cannot measure actual boot time,
+memory pressure or the cost of transferring a repository.
+
+** What the current experiment shows
+
+Run =nix develop --command test/run-fleet.sh= to repeat the experiment.
+Imagine four queues sharing ten benches. The first queue may occupy one
+bench, the second three, the third five and the fourth eight. Give each
+eligible queue one turn before giving anyone a second. We put equal numbers
+of requests into the four queues. Each round we write the selected attempts
+to disk, read them back, and ask the scheduler again before completing them.
+It must refuse to spend a reservation twice.
+
+| Requests | Rounds to finish | Maximum simultaneous reservations |
+|----------+------------------+-----------------------------------|
+|       20 |                5 |                                10 |
+|      100 |               25 |                                10 |
+|      500 |              125 |                                10 |
+
+Why 125 rounds? One quarter of the work belongs to the queue with a single
+bench. Even when every other queue empties, that limit holds. This makes
+an important distinction visible. A safe ceiling can also be the reason
+work waits. Change that limit in =test/fleet.ec= and observe what happens.
+
+For every selected attempt the test also supplies a stale result, an
+expired grant and an uncertain write. The coordinator ignores the stale
+result and blocks an uncertain outcome for inspection. A recorded receipt
+settles the write. A second completion cannot settle it again. The test
+uses real files and simulated workers. The separate guest exercise runs
+one actual checkout, a browser, an edit and a simulated publication.
+
+* One workspace, several ways in
+
+The person at the terminal, the person looking at a phone and the agent
+inside a guest need different views. They should agree on the identity of
+the work, what changed, and who may decide. A control on a phone should
+carry the same document revision as the corresponding terminal action.
+If the document changed, show the conflict and let the person read the new
+version. Never silently overwrite someone else's decision.
+
+That is the purpose of Stellar as a programmable environment in which people
+and agents work together. The room, the program that counted the chairs,
+and even the computer may change. Someone joining late should still be able
+to tell why we chose two workshops, what the helper checked, and which
+decision belongs to them next.
+
+For the design sequence see [[file:2612-stellar-plan.ec.org][the implementation plan]]. For execution
+identity and recovery see [[file:2612-the-life-of-a-run.ec.org][The life of a run]]. For the current build and the
+difference between available features and proposed ones, start with
+[[file:../README.md][the project guide]].

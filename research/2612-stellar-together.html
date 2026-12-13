@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A seat for everyone · Stellar</title>
+<style>
+:root{color-scheme:light;--ink:#142c3a;--sea:#075e5b;--paper:#fcfaf5}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:20px/1.6 Georgia,serif}
+header,article{max-width:760px;margin:auto;padding:0 24px}
+header{padding-top:60px;padding-bottom:2em;border-bottom:1px solid #c4ccc8}
+header div,.tag{font:bold 12px system-ui;letter-spacing:.15em;text-transform:uppercase}
+header h1{font-size:clamp(48px,8vw,84px);line-height:1;letter-spacing:-.05em;margin:.4em 0}
+header p{max-width:29em;margin:0;color:var(--sea)}
+article{padding-bottom:5em;counter-reset:section}
+article h1{font:650 clamp(26px,4vw,36px)/1.13 system-ui;letter-spacing:-.03em;margin:2em 0 .6em}
+article h1:before{counter-increment:section;content:counter(section,decimal-leading-zero);display:block;font:14px monospace;color:var(--sea);margin-bottom:9px}
+a{color:var(--sea)}code{font-size:.8em;overflow-wrap:anywhere}pre{padding:18px;background:#edf0ea;overflow:auto;font:17px/1.4 monospace}
+table{width:100%;border-collapse:collapse;font:16px/1.5 system-ui;table-layout:fixed;overflow-wrap:anywhere}
+td,th{padding:9px;text-align:left;border-bottom:1px solid #c4ccc8}
+section{background:#132f39;color:white;padding:clamp(16px,4vw,32px);margin:2em 0;border-radius:16px;font:16px/1.5 system-ui}
+section .tag{color:#94e2cb}
+section h2{margin:.4em 0 1em;font-size:24px;line-height:1.2}
+#places{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:min(100%,286px);margin:20px auto}
+#places i{height:17px;border:1px solid #8aa6ab;border-radius:5px 5px 2px 2px}
+#places i:nth-child(6n+3){margin-right:6px}
+i.taken{background:#94e2cb;border-color:#94e2cb!important}
+i.missing{background:repeating-linear-gradient(-45deg,#ffad81 0 2px,transparent 2px 6px);border-color:#ffad81!important}
+button{font:600 15px system-ui;color:inherit;background:transparent;border:1px solid #91acae;border-radius:8px;padding:12px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#94e2cb;color:#102a35}
+button:focus-visible{outline:3px solid #ffc9a9;outline-offset:3px}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+output{display:block;margin:1em 0}
+small{display:block;margin-top:16px;color:#bdd2d6}
+#source{color:#94e2cb;font:14px/1.5 monospace;white-space:pre-wrap}
+details{border-top:1px solid #637f87;padding-top:12px;margin-top:20px}
+summary{cursor:pointer}
+@media print{nav,button{display:none}section{break-inside:avoid;color:black;background:white}}
+</style>
+<header><div>✧ &nbsp; Stellar &nbsp; / &nbsp; December 2026</div>
+<h1>A seat for everyone</h1>
+<p>The programmable environment in which people and agents work together</p></header>
+<article>
+<h1 id="saturday-morning">Saturday morning</h1>
+<p>Thirty people have signed up for a workshop. There are twenty-four chairs.</p>
+<p>Can everyone attend?</p>
+<p>You could find a bigger room. You could teach the workshop twice. One costs money, the other costs a second morning. A person who knows the neighborhood might know that the larger room has stairs and one of the guests uses a wheelchair. None of that appears in the numbers.</p>
+<p>Here is a good first division of labor. Ask a helper to count the seats. Keep the decision about how to welcome everyone.</p>
+<section aria-label="Interactive workshop">
+<div class="tag">Try it here · offline</div>
+<h2>Which plan would you choose?</h2>
+<nav aria-label="Seating plans">
+<button data-seats="24" data-groups="1" aria-pressed="true">First plan</button>
+<button data-seats="36" data-groups="1">Larger room</button>
+<button data-seats="24" data-groups="2">Two groups</button>
+</nav>
+<div id="places" aria-hidden="true"></div>
+<div aria-live="polite"><output id="report"></output></div>
+<label><input type="checkbox" id="extra"> One more person signs up</label>
+<details open><summary>What changed on the page?</summary>
+<p id="source"></p><p>Original report · 30 people, 24 seats, short by 6.</p></details>
+<small>This browser exercise models the count locally. Run the terminal exercise below to produce actual Stellar reports.</small>
+</section>
+<script>
+const get=id=>document.getElementById(id),buttons=[...document.querySelectorAll('nav button')];
+let active=buttons[0];
+function draw(){
+ const people=get('extra').checked?31:30, seats=+active.dataset.seats, groups=+active.dataset.groups;
+ const need=Math.ceil(people/groups), spare=seats-need;
+ for(const b of buttons) b.setAttribute('aria-pressed',String(b===active));
+ get('places').replaceChildren(...Array.from({length:Math.max(seats,need)},(_,i)=>{
+  const chair=document.createElement('i');
+  chair.className=i>=seats?'missing':i<need?'taken':'';
+  return chair;
+ }));
+ get('report').textContent=people+' people in '+groups+(groups===1?' group. ':' groups. ')+
+ 'The largest group needs '+need+' seats. '+seats+' seats available. '+
+ (spare<0?'Short by '+(-spare)+'.':'Everyone fits with '+spare+' to spare.');
+ get('source').textContent=':PEOPLE: '+people+'\n:SEATS: '+seats+'\n:GROUPS: '+groups;
+}
+for(const button of buttons) button.onclick=()=>{active=button;draw()};
+get('extra').onchange=draw;
+draw();
+</script>
+<h1 id="take-a-turn">Take a turn</h1>
+<p>If Stellar is installed, type <code class="verbatim">stellar tour</code> in a terminal and press Enter. On a Linux computer with Nix and this project, open the project folder in a terminal and enter this line instead.</p>
+<div class="sourceCode" id="cb1" data-org-language="sh"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">nix</span> run .#stellar <span class="at">--</span> tour</span></code></pre></div>
+<p>The first build may need an internet connection. The exercise itself works offline. You need no account. You will see the count, then a choice.</p>
+<ul>
+<li>Press 1 for a room with thirty-six seats.</li>
+<li>Press 2 to divide the guests into two equal groups.</li>
+</ul>
+<p>Read the second report. Then look at the first one again. Did the helper change its story about the first room?</p>
+<p>The exercise runs two real Stellar jobs. A small counting program plays the helper. No model guesses the answer. The program makes no reservation and sends no invitation. A temporary workspace closes when you leave. The ordinary workspace you use for your own work keeps its history.</p>
+<h1 id="the-part-you-can-change">The part you can change</h1>
+<p>Open <code class="verbatim">examples/tour/meeting.ec.org</code> in a text editor. Look for these lines.</p>
+<pre class="example"><code>:PEOPLE: 30
+:SEATS: 24
+:GROUPS: 1
+</code></pre>
+<p>One line states how many people want to come. Another tells us what the room can hold. The third records a choice about how to organize the event. They look alike on the page, yet they answer different questions.</p>
+<p>Choosing two groups changes the last line to <code class="verbatim">:GROUPS: 2</code>. The helper can now tell you that the largest group needs fifteen seats. You have nine spare places each time. That leaves a second question. Can the teacher stay?</p>
+<p>This is the first principle of Stellar. A result should leave a person in a position to make the next decision. A promise to book a room, a calculation about its capacity and the fact that someone booked it must be distinguishable.</p>
+<h1 id="a-shared-place-for-the-work">A shared place for the work</h1>
+<p>Suppose you go home and someone else takes over. What do they need to know?</p>
+<ol>
+<li>What question were we trying to answer?</li>
+<li>What did the helper know when it answered?</li>
+<li>What did it do, and where is the evidence?</li>
+<li>What remains open, and who can decide it?</li>
+</ol>
+<p>A recording of every keystroke is a cumbersome way to answer those questions. A short report next to the exact plan that produced it is much easier to use.</p>
+<p>Stellar gives that arrangement a name, a workspace. A person can work there directly. A program that acts on someone's behalf is an agent. Both can leave work for another participant to examine. A window gives you a view into the workspace. Closing the window need not interrupt a calculation.</p>
+<h1 id="naming-the-moving-parts">Naming the moving parts</h1>
+<p>A <strong>job</strong> is a reusable instruction. Check the seating plan. A <strong>run</strong> is one occasion when we ask for that check. The original room and the revised plan deserve separate runs. A second try after a machine fails is an <strong>attempt</strong> within a run. A report saved by an attempt is an <strong>artifact</strong>.</p>
+<p>That vocabulary makes an important distinction possible. Trying again after a power failure should answer the same question. Changing the number of seats asks a new one. Repeating a booking because the acknowledgement was lost could leave us paying twice.</p>
+<h1 id="the-book-is-also-the-program">The book is also the program</h1>
+<p>The block below runs during the tour. Stellar reads this very document as its personal setup file. The surrounding prose is for readers. The separate meeting document supplies data. We can give someone the job of updating the attendance count without asking them to edit the counting program.</p>
+<p>The largest group has the total divided by the number of groups, rounded up. Try thirty-one people in two groups on paper. Ignoring the remainder would leave the thirty-first person without a chair.</p>
+<pre class="ec"><code>(ns stellar.tour
+  (:require [stellar.jobs :as jobs]))
+
+(defn quantity [props key]
+  (let [text (get props key)]
+    (when-not (and (string? text) (re-matches #&quot;[1-9][0-9]{0,5}&quot; text))
+      (throw (str &quot;Expected a positive whole number for &quot; key)))
+    (let [number (Integer/parse text 10)]
+      (if (int? number) number (elem number 0)))))
+
+(defn seating-report [props]
+  (let [people (quantity props &quot;PEOPLE&quot;)
+        seats  (quantity props &quot;SEATS&quot;)
+        groups (quantity props &quot;GROUPS&quot;)
+        needed (quot (+ people (- groups 1)) groups)
+        spare  (- seats needed)]
+    (str &quot;  &quot; people &quot; people in &quot; groups (if (= groups 1) &quot; group&quot; &quot; groups&quot;)
+         &quot;. The largest group needs &quot; needed &quot; seats.\n&quot;
+         &quot;  &quot; seats &quot; seats available. &quot;
+         (cond (&lt; spare 0) (str &quot;Short by &quot; (- 0 spare) &quot;.&quot;)
+               (= spare 0) &quot;Everyone fits exactly.&quot;
+               :else (str &quot;Everyone fits with &quot; spare &quot; to spare.&quot;)))))
+
+(jobs/install! &quot;meeting.ec.org&quot; {:trusted-local true})
+(jobs/agent! &quot;count-seats&quot;
+  {:detached true
+   :command (fn [{:keys [props]}]
+              (str &quot;printf &#39;%s\\n&#39; &#39;&quot; (seating-report props) &quot;&#39; &gt; report.ec.org&quot;))})
+</code></pre>
+<h1 id="what-makes-an-environment-programmable">What makes an environment programmable?</h1>
+<p>Try this change in a personal copy. Perhaps the teacher always brings an assistant. Two chairs must stay free for the hosts. Change the calculation of <code class="verbatim">spare</code> to <code class="verbatim">(- (- seats needed) 2)</code>. The count for two groups now leaves seven spare chairs. Changing a number describes an event. Changing a rule teaches the workspace how your organization works.</p>
+<p>To try the edited rule from the checkout after <code class="verbatim">nix build .#stellar</code>, use a writable copy in the project directory. Run the third line after editing the copy. The command uses your local copy of the book as trusted code.</p>
+<div class="sourceCode" id="cb4" data-org-language="sh"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> research/2612-stellar-together.ec.org my-workshop.ec.org</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;</span><span class="va">$EDITOR</span><span class="st">&quot;</span> my-workshop.ec.org</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> tools/tour.sh <span class="st">&quot;</span><span class="va">$PWD</span><span class="st">/result/bin/stellar&quot;</span> <span class="st">&quot;</span><span class="va">$PWD</span><span class="st">/my-workshop.ec.org&quot;</span> <span class="st">&quot;</span><span class="va">$PWD</span><span class="st">/examples/tour/meeting.ec.org&quot;</span> groups</span></code></pre></div>
+<p>A team can share a vocabulary of such rules. Enchant calls a named collection of definitions a namespace. The line requiring <code class="verbatim">stellar.jobs</code> makes the job functions available under the short name <code class="verbatim">jobs</code>. The line registering <code class="verbatim">count-seats</code> supplies the particular ability needed for this workshop. Our setup file can import the team rules and add personal choices. The workbench does not need a special workshop edition.</p>
+<p>This arrangement has a cost. Trusted setup can do everything your account can do. The exercise deliberately uses a private agenda, a temporary home, a fixed program and validated whole numbers. A temporary home does not isolate hostile code. Never import an agenda that other people can edit as your setup program. Treat their document as data.</p>
+<h1 id="from-a-decision-to-a-record">From a decision to a record</h1>
+<p>Read <code class="verbatim">tools/tour.sh</code> next. It creates a disposable home, copies this book as <code class="verbatim">init.ec.org</code> and starts the packaged daemon, the background program that owns the workspace. Each check runs <code class="verbatim">stellar jobs run seating</code>. The tour changes the working copy of the agenda between calls. It waits for the recorded result and verifies that the earlier report remains unchanged.</p>
+<p>The date in the agenda lies far in the future so the scheduler will leave the exercise to the reader. The two actions you saw are explicit runs. Inside the workspace each has a folder under <code class="verbatim">~/.local/state/stellar/runs</code>. Here is how to read the evidence in a normal, persistent workspace.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Where to look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What did the author write?</td>
+<td>job.ec.org</td>
+</tr>
+<tr>
+<td>What inputs and permissions were accepted?</td>
+<td>admission.json and input.json</td>
+</tr>
+<tr>
+<td>What happened, in what order?</td>
+<td>facts.jsonl</td>
+</tr>
+<tr>
+<td>What instructions reached this attempt?</td>
+<td>attempts/&lt;id&gt;/prompt.md</td>
+</tr>
+<tr>
+<td>What did it return?</td>
+<td>report.ec.org and the attempt transcript</td>
+</tr>
+<tr>
+<td>Was publication attempted or confirmed?</td>
+<td>review.attempt and review.sent for GitHub reviews</td>
+</tr>
+</tbody>
+</table>
+<p>The agenda describes what we want next. Admission records what we accepted then. A newly granted permission must never expand a previously admitted attempt. Revocation must still reach work already in progress. This is why we retain old inputs and consult current authority before a sensitive action.</p>
+<h1 id="the-same-problem-in-a-software-team">The same problem in a software team</h1>
+<p>Replace the workshop plan with a proposed code change. An agent can reproduce a bug, test an edit and leave a draft. The decision to publish a review or change the author's branch carries consequences outside the workspace.</p>
+<p>Imagine a repository owner granting automatic comments on one repository for an hour, up to a hundred guest commands. A particular job requests only a draft. Its effective permission to publish is empty. Editing that document after the run starts must not turn a private draft into a public comment.</p>
+<p>With an authorized comment, the host still checks the job, repository, pull request, head and base revisions, active attempt, deadline and current permission. Removing the comment permission can leave the draft available. Revoking the attempt stops further authorized actions by that attempt. Something already sent cannot be recalled this way.</p>
+<p>A lost reply is a special kind of failure. The request may have succeeded. Record the intent before dispatch, preserve the proposed content, and seek a receipt before considering a retry. The same rule would have prevented paying for the second room twice. See <a href="../JOBS.md">the review guide</a> for the permissions supported by your build.</p>
+<h2 id="what-does-permission-to-fix-mean">What does permission to fix mean?</h2>
+<p>Suppose the reviewer changes a number in the seating program. A draft helps the author understand the error. A suggestion offers a replacement line. A commit actually changes what the team will run next. These are three different promises. In Stellar, permission to do the first two never grants the third.</p>
+<p>With <code class="verbatim">pr.push</code> selected in both the trusted policy and the job, the guest can stage ordinary edits. The host reads the proposed files, checks their Git object identifiers and looks up the branch again. It asks for one commit only if the branch still points at the reviewed revision. The commit and the public review are alternative outcomes of one attempt. If the author pushed in the meantime, start a fresh review. A valid hash tells us which bytes would be sent. It cannot tell us whether the person who needs a wheelchair can reach the workshop.</p>
+<h1 id="two-clocks">Two clocks</h1>
+<p>An agent needs both authority to act and somewhere to work. These expire independently. An ECVM lease keeps a virtual machine alive while a client renews it. A Stellar grant determines what an attempt may do. Renewing a lease must never renew an expired grant. Losing a machine must never erase the record of an external action.</p>
+<p>The native ECVM protocol gives each machine a command sequence. A worker serializes commands and checks the completed sequence after an uncertain reply. A coordinator must also distinguish attempts of the same run. If a machine disappears and its replacement finishes, the old result is useful evidence. The old machine no longer gets to choose the final outcome.</p>
+<p>These are different responsibilities. ECVM knows when a guest can be reclaimed. Stellar knows whether the person who requested the work still wants it and whether it is safe to proceed.</p>
+<h1 id="from-one-workshop-to-five-hundred">From one workshop to five hundred</h1>
+<p>This section sets acceptance criteria for the fleet being built. The tour above exercises a local worker. It says nothing about the capacity of a VM host.</p>
+<p>Suppose five hundred checks arrive, a teacher wants an interactive session and one host becomes unreachable. Starting everything in arrival order may make the interactive session unusable. Counting the unreachable guests as free may allocate the same capacity twice. Refusing every job until the host returns would waste all the other machines.</p>
+<p>Reserve some capacity for people. Share the rest across projects. Keep an unreachable guest's reservation until reconciliation. Explain a delay in terms the person can act on, such as a busy project, an exhausted budget or a missing machine. A replayable event history should let an operator explain a decision using the information available at the time.</p>
+<p>At 20, 100 and 500 simulated attempts, inject lost acknowledgements, duplicate submissions, stale completions, restarts and exhausted quotas. Measure useful completions, wait time per project and peak reservations. Then repeat a bounded trial on provisioned machines. State explicitly which results came from simulation. A simulation cannot measure actual boot time, memory pressure or the cost of transferring a repository.</p>
+<h2 id="what-the-current-experiment-shows">What the current experiment shows</h2>
+<p>Run <code class="verbatim">nix develop --command test/run-fleet.sh</code> to repeat the experiment. Imagine four queues sharing ten benches. The first queue may occupy one bench, the second three, the third five and the fourth eight. Give each eligible queue one turn before giving anyone a second. We put equal numbers of requests into the four queues. Each round we write the selected attempts to disk, read them back, and ask the scheduler again before completing them. It must refuse to spend a reservation twice.</p>
+<table>
+<thead>
+<tr>
+<th>Requests</th>
+<th>Rounds to finish</th>
+<th>Maximum simultaneous reservations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>20</td>
+<td>5</td>
+<td>10</td>
+</tr>
+<tr>
+<td>100</td>
+<td>25</td>
+<td>10</td>
+</tr>
+<tr>
+<td>500</td>
+<td>125</td>
+<td>10</td>
+</tr>
+</tbody>
+</table>
+<p>Why 125 rounds? One quarter of the work belongs to the queue with a single bench. Even when every other queue empties, that limit holds. This makes an important distinction visible. A safe ceiling can also be the reason work waits. Change that limit in <code class="verbatim">test/fleet.ec</code> and observe what happens.</p>
+<p>For every selected attempt the test also supplies a stale result, an expired grant and an uncertain write. The coordinator ignores the stale result and blocks an uncertain outcome for inspection. A recorded receipt settles the write. A second completion cannot settle it again. The test uses real files and simulated workers. The separate guest exercise runs one actual checkout, a browser, an edit and a simulated publication.</p>
+<h1 id="one-workspace-several-ways-in">One workspace, several ways in</h1>
+<p>The person at the terminal, the person looking at a phone and the agent inside a guest need different views. They should agree on the identity of the work, what changed, and who may decide. A control on a phone should carry the same document revision as the corresponding terminal action. If the document changed, show the conflict and let the person read the new version. Never silently overwrite someone else's decision.</p>
+<p>That is the purpose of Stellar as a programmable environment in which people and agents work together. The room, the program that counted the chairs, and even the computer may change. Someone joining late should still be able to tell why we chose two workshops, what the helper checked, and which decision belongs to them next.</p>
+<p>For the design sequence see <a href="2612-stellar-plan.ec.org">the implementation plan</a>. For execution identity and recovery see <a href="2612-the-life-of-a-run.ec.org">The life of a run</a>. For the current build and the difference between available features and proposed ones, start with <a href="../README.md">the project guide</a>.</p>
+</article></html>

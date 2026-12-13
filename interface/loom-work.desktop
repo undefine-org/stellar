@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loom on Work
+Comment=Resume your remote sessions and applications
+Exec=loom-work
+Icon=loom-work
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=Waypipe;Work;Sessions;Desktop;

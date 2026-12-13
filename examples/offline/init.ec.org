@@ -1,0 +1,14 @@
+#+title: My first Stellar workspace
+
+* An offline exercise
+This example runs only a built-in fixture. Keep this agenda private because
+trusted-local enables host execution.
+
+#+begin_src ec
+(ns my.init
+  (:require [stellar.workspace :as workspace]
+            [stellar.jobs :as jobs]))
+
+(workspace/configure! {:triage {:projects :created :sessions :urgency}})
+(jobs/install! "practice.ec.org" {:trusted-local true})
+#+end_src

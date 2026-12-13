@@ -1,0 +1,550 @@
+#+title: The life of a run
+#+subtitle: A programmable workbench for one person and hundreds of agents
+#+date: 2026-12-13
+#+options: toc:2 num:t
+
+* Abstract
+
+A person starts a coding agent in a terminal. A month later, the same person
+wants a hundred isolated agents to review a hundred changes before breakfast.
+What should they have to learn in between?
+
+This monograph proposes a way to preserve the immediacy of the first experience
+at the scale of the second. Give each piece of work a durable identity. Let a
+terminal, an Org heading and a card on a phone expose different parts of its
+life. Put the rules for creating work in ordinary Enchant modules and readable
+Org documents. Make the system responsible for remembering what it promised
+when it accepted the work.
+
+The central design question is what happens when the operator changes their
+mind. A configuration editor, a scheduler and a recovery mechanism all need a
+consistent answer. We develop that answer through one morning of pull request
+reviews, then specify how to test it.
+
+This is a design study of the standalone Loomux tree at =7fe2f08= plus the
+local native configuration changes of December 13. The fleet, editor and
+performance targets below are proposals. The name remains open.
+
+* I. The second morning
+
+At 08:00 a source discovers 120 changes. Twenty reviews start. At 08:03
+the operator notices that the prompt asks for a full test run even on
+documentation changes. They edit a paragraph on their phone. At 08:04 a
+machine disappears with six guests. At 08:05 the operator withdraws permission
+to publish reviews. A minute later, a disconnected worker returns with a
+perfectly good report and a request to post it.
+
+Which prompt did it follow? Can it still post? Should its replacement stop?
+How many reviews remain? Can the operator close the phone?
+
+These questions are a better specification for the workbench than a list of
+screens. They also arise with a single local process. A laptop suspends, an
+agent waits for approval, the user edits an instruction, the shell exits.
+A design that accounts for the small case gives us a way to explain the large
+one without teaching the user a second product.
+
+Our proposed answers are simple enough to show in the interface.
+
+- An accepted run remembers its instructions. Edits affect future admissions.
+- The operator may explicitly replace queued work after seeing a preview.
+- Revocation takes effect at the authority that performs an external action.
+- A missing worker creates uncertainty. The system records and resolves it.
+- Closing a view changes no work. Canceling work is a separate command.
+
+A useful morning summary might read “120 admitted, 20 started, 100 waiting.
+Six of the 20 are being located. Publishing is disabled.” The six are a
+subset. A surprisingly consequential design choice is to make it impossible
+for the interface to count them twice.
+
+* II. What the existing program already knows
+
+The current system has two valuable recovery mechanisms. The multiplexer
+keeps live terminals and can hand descriptors across a supported daemon
+restart. The jobs engine writes evidence about work to disk. A surviving
+terminal answers “can I continue typing here?” A surviving report answers
+“what did the agent find?” Either can survive without the other.
+
+The following source landmarks make the distinction inspectable.
+
+| Question | Standalone implementation |
+|----------+---------------------------|
+| Where does configuration enter? | [[file:../loom-mux/loom_mux.ec::(defn load-user-init!][load-user-init!]] |
+| What is recorded on admission? | [[file:../loom-mux/jobs.ec::(defn create-run!][create-run!]] |
+| Who decides when to start? | [[file:../loom-mux/jobs.ec::(defn tick!][tick!]] |
+| Where is a prompt assembled? | [[file:../loom-mux/jobs.ec::(defn start-run!][start-run!]] |
+| How are job headings interpreted? | [[file:../loom-mux/org_jobs.ec::(defn parse-doc][parse-doc]] |
+| What can be recovered after a crash? | [[file:../loom-mux/rescue.ec][Session rescue]] |
+
+Today =create-run!= writes =run.json=, =job.ec.org=, =input.json= and
+=facts.jsonl=. The metadata includes a revision. On a later tick, the engine
+looks up the job by ID in the live document. It checks the current hours and
+=MAX_LIVE= limit and passes that job to =start-run!=. The launcher reads its
+body, properties, includes and the current document's macros.
+
+Here is a small experiment a maintainer can reproduce with a stub agent.
+Queue a job with the body “write A”. Keep it waiting behind a concurrency
+limit. Change the body to “write B”, reload the agenda, then release the
+slot. Compare =job.ec.org= with =prompt.md=. The code permits the recorded
+source and executed instruction to disagree. This is a prediction from the
+source, not a reported experiment.
+
+Blindly freezing the entire configuration would create a second problem.
+An operator who lowers a concurrency limit or withdraws a permission expects
+the change to matter immediately. We need to decide which time applies to
+each field.
+
+* III. Three times in the life of a run
+
+** Admission time
+
+Freeze the work the agent is being asked to do. Resolve the input revision,
+job text, macros, included files, selected agent specification, requested
+runtime class and requested capabilities. Retain the exact bytes or immutable
+references with verified digests. A path to a mutable include is insufficient.
+Resolve attempt-specific paths later and retain the final rendered prompt
+beside each attempt. Keep credentials outside these records.
+
+A run has an opaque stable ID. A separate admission key collapses repeated
+observations. For a PR it could be the project, job ID, repository, PR number
+and head commit. For a schedule use the job ID and intended occurrence in
+UTC. Store the source time zone and the policy for missed or repeated local
+times. A manual rerun gets a fresh request ID and a link to its predecessor.
+
+An edit alone does not manufacture another review of an unchanged commit.
+The operator can ask for one explicitly.
+
+** Dispatch time
+
+Consult current capacity, maintenance windows, user quotas, pause state
+and available runtime providers. Existing work can wait for an eligible
+machine. A job that requires isolation remains blocked if no suitable runtime
+is available. Display the concrete reason and the next useful action.
+
+Suppose the operator changes a limit from 20 to 8 with 14 reviews running.
+Let those reviews drain. Admit no further attempts until the count falls
+below eight. Offer a distinct command for immediate cancellation. This makes
+a limit change safe to explore in a live editor.
+
+** Action time
+
+At publication, intersect the original request, the current grant and any
+approval scoped to the specific destination and artifact. A later grant
+cannot silently enlarge an older request. The publisher must also verify
+the current attempt, the expected repository revision and the artifact digest.
+
+Revocation can stop an unsent request. It cannot recall an action already
+accepted by an external service. If the response is lost, show “publication
+uncertain” and reconcile with the destination before retrying. A local
+transaction alone cannot guarantee exactly one remote effect.
+
+| User edit | Waiting | Running | Ready to publish |
+|-----------+---------+---------+------------------|
+| Change prompt | Keep snapshot | Continue | Keep original report |
+| Pause job | Hold | Continue | Keep review available |
+| Withdraw posting | Remove authority | Remove authority | Deny new publication |
+| Apply revision to waiting runs | Supersede explicitly | Leave alone | Leave alone |
+
+A preview for the 08:03 edit can now say “Use for future reviews” or “Also
+replace 100 waiting reviews”. The second choice records a link from each old
+run to its replacement. If three started while the dialog was open, ask for
+a refreshed preview before applying the batch.
+
+* IV. What a session means
+
+A job describes recurring intent. A run records one accepted instance.
+An attempt records one execution of that instance. A worker offers capacity.
+A guest supplies an execution environment. A session gives a person an
+interactive route into the work. A report is an artifact with provenance.
+
+These identities have different lifetimes. A single review can have two
+attempts, three visits from the operator, one retained patch and zero live
+terminals by lunchtime. A long-lived interactive shell may have no job at
+all. Preserve that simple case. Creating a shell should never require filling
+in a job form.
+
+#+begin_example
+review #42 at commit c7
+  run R71, instructions revision 9
+    attempt 1, worker A, guest 81, lease generation 1
+      session S4, detached
+      report D1, arrived after reassignment
+    attempt 2, worker B, guest 14, lease generation 2
+      session S9, attached twice
+      report D2, accepted for review
+  publication P3, awaiting approval for D2
+#+end_example
+
+“Open review #42” should display R71 with its history. “Attach” should
+select a live session if one exists. “Resume” should explain whether it will
+reconnect, restore a checkpoint or launch a fresh attempt. A reconstructed
+conversation cannot promise the process memory of a dead VM.
+
+* V. From one daemon to a fleet
+
+** Start with one authority
+
+Keep one scheduler responsible for admission, assignments and accepted
+results within a workspace. Start with a transactional local store and a
+single writer. Enforce uniqueness of admission keys and monotonic attempt
+generations there. Keep large artifacts in files or an object store. Write
+and verify the artifact before recording a reference. Reclaim unreferenced
+objects after a grace period.
+
+The current folders are useful for inspection, export and recovery. Keep
+them readable. During migration, define one authoritative writer per record.
+Once a workspace switches to the scheduler, regenerate folder views from
+committed records. A second daemon must never independently schedule from
+the same exported folders.
+
+A single authority can be unavailable. During an outage workers can continue
+bounded local computation and spool results. New assignments and privileged
+external actions wait. Measure this limitation before taking on replicated
+coordination. Increasing the number of guests alone does not require multiple
+schedulers.
+
+** Reassignment and late arrivals
+
+A dispatch transaction reserves resources and issues an attempt ID with a
+monotonically increasing generation. The worker acknowledges that assignment
+idempotently. Heartbeats renew a time-limited lease. The authority judges
+expiry using its own clock. A disconnected worker may still be executing.
+
+On expiry, first ask the runtime whether the guest survives. If policy allows
+a retry, advance the generation in the same transaction that assigns the
+replacement. Check the generation at every authoritative write and external
+action. An obsolete worker may upload a separately labelled artifact for
+inspection. It cannot win the run or publish a review.
+
+A generation check protects only operations that pass through it. Giving an
+agent reusable credentials to publish directly would bypass the design.
+Keep such actions behind a host service. Work that performs irreversible
+operations outside that service needs an explicit reconciliation policy
+before automatic retries are allowed.
+
+The six missing guests at 08:04 illustrate a further accounting problem.
+Even after reassignment, their machines may still consume resources. Keep
+uncertain capacity reserved or quarantine the worker until the runtime
+confirms release. Budget separately for retries.
+
+** Capacity is a vector
+
+A job limit controls one source of demand. A host needs a budget for memory,
+CPU, scratch storage, boot I/O and guest slots. A workspace also needs limits
+on model requests, tokens, spend and concurrent external operations. Ten
+cheap shells and ten browser builds make very different claims on a host.
+
+Consider an illustrative host with 128 GiB of RAM. Reserve 24 GiB for the
+host and shared services. At an estimated 4 GiB per guest plus 0.5 GiB of
+overhead, memory permits floor(104 / 4.5) = 23 guests. If the host has 16
+eligible CPU slots and the workload reserves one each, the upper bound falls
+to 16. A 500-guest workload then needs at least 32 such hosts under these
+assumptions, before spare capacity. These numbers are a sizing example.
+Measure actual resident memory, shared pages, workload bursts and boot costs
+before using them for placement.
+
+Separate the rate of starting guests from the number allowed to exist.
+Reserve space for interactive sessions, use fair queues across projects,
+and let waiting work age. Display the limiting resource. “Waiting for a
+browser slot” is actionable. A spinner is not.
+
+** Keep the terminal fast
+
+The frontend subscribes to summaries and requests detail on demand. A
+worker owns its live PTY and terminal state. On attachment supply a bounded
+snapshot and a sequence number, then stream subsequent changes. A client
+that falls behind can request a new snapshot. Keep transcript retention
+separate from display buffering.
+
+As a thought experiment, 500 terminals producing 40 KiB/s each generate
+about 19.5 MiB/s before framing. A 300-byte summary every two seconds for
+each produces roughly 73 KiB/s. Four attached terminals add 160 KiB/s at
+the assumed rate. This estimates payload volume only. It does not measure
+rendering cost or promise bandwidth. It tells us which streams to separate
+before benchmarking.
+
+Never let transcript pressure discard a cancellation, an approval or a
+terminal exit. Use bounded queues and separate delivery policies. A stalled
+phone should lose intermediate frames and recover from a snapshot while the
+scheduler continues to record decisions.
+
+* VI. Enchant is the configuration language
+
+The most useful property to borrow from Emacs is that the owner of the
+machine can inspect a behavior, find its definition and change it using
+the same language as its author. The extension boundary should follow the
+resources the workbench owns. Enchant already knows how to find modules,
+name values, call functions, compose maps and read literate source.
+
+The standalone daemon adds the init directory to Enchant's load path. It
+loads =init.ec= or =init.ec.org=, with plain source taking precedence. This
+is a working shape for the current entry point. Examples here use Org
+example blocks so the monograph itself stays inert.
+
+#+begin_example
+(ns my.init
+  (:require [loom.mux :as mux]
+            [loom.mux.jobs :as jobs]
+            [my.preferences :as prefs]))
+
+(mux/set-triage-order! (assoc prefs/order :projects :created))
+(jobs/install! "reviews.ec.org")
+#+end_example
+
+The preference module can live in =my/preferences.ec.org=. Put the following
+forms in a lowercase Enchant source block alongside an explanation of why
+this order works for the team.
+
+#+begin_example
+(ns my.preferences)
+(def order {:projects :name :sessions :urgency})
+#+end_example
+
+There is no reason to teach a user a second import system. The same argument
+applies to defaults. A distribution can export a map. A personal configuration
+can change it with =assoc=. An adapter that translates an inbox response can
+be a function. Introduce a workbench operation when something must happen
+to a live resource, such as registering a command, opening a PTY, subscribing
+to work or asking the scheduler to admit a run.
+
+** Reload is a promise with a boundary
+
+Today Enchant caches required namespaces. Re-evaluating init repeats the
+activation calls. It does not guarantee recompilation of every dependency.
+The current loader also cannot undo arbitrary effects of trusted user code.
+
+For a stronger contract, evaluate configuration that describes managed
+resources into a candidate set. Validate references and compute a change
+plan. Prepare replacements, then atomically publish the new set and retire
+old subscriptions. If preparation fails, leave the old set serving traffic.
+Bind each scheduler operation to a configuration generation. Keep the
+previous generation available for inspection while it has live users.
+
+This contract can cover subscriptions and commands owned by the workbench.
+It cannot roll back a shell command someone chose to run at module load.
+Show that distinction in the inspector. Prefer ordinary pure functions for
+defaults and explicit activation for effects. Work with upstream Enchant on
+source tracking and dependency invalidation before implementing a private
+module system.
+
+* VII. A document a person can operate
+
+Consider the operator who knows what a good review looks like and has never
+edited a Lisp form. Their first encounter with the system should be a working
+example they can change. A separate agenda selected by init could contain
+this heading.
+
+#+begin_example
+,* PAUSED Morning review
+SCHEDULED: <2026-12-14 Mon 08:00 ++1d>
+:PROPERTIES:
+:ID: morning-review
+:AGENT: codex
+:MAX_LIVE: 2
+:END:
+Summarize overnight changes. Flag anything that needs a decision.
+#+end_example
+
+The outline provides navigation. The heading names the job. Its keyword
+controls whether it runs. The timestamp supplies the schedule. Properties
+supply typed choices where the running system knows the field. The body is
+already a usable text editor. A form can present this same fragment.
+
+#+begin_example
+Morning review                                      Paused
+Every day at 08:00                         Next run on hold
+Agent      Codex                          Parallel limit  2
+
+Summarize overnight changes. Flag anything that needs a decision.
+
+[Preview next run]   [Enable]   [Open source]
+#+end_example
+
+This is a proposed interface. A real preview should use the same expansion
+and validation code as admission, with effects disabled. Show the time zone,
+effective runtime, accessible inputs and possible external actions. An
+unavailable provider should appear beside the field that needs it.
+
+** A precise edit
+
+Suppose the operator changes the parallel limit from two to four. The client
+submits the document revision, the stable heading ID, the property name,
+its observed value and the requested value. The host locates the field in
+the current Org tree. If the revision changed only because another editor
+fixed a spelling error in the body, it can safely rebase after validating
+the heading and surrounding semantics. If the limit also changed, show the
+two values and ask the operator to choose.
+
+Use Enchant Edit's Org ranges where available. Patch only the value span.
+Check that the resulting document parses, that the intended job changed and
+that other jobs retain their meaning. Serialize writes through the document
+owner and use a revision check at commit. Preserve unknown properties,
+drawers, comments, formatting and line endings. Log the inverse edit for
+undo. If a stable range cannot be identified, offer the source editor.
+
+The existing job parser serves execution. Its normalized result loses
+formatting information. Serializing that map over the original document
+would make a poor editor. A decisive round-trip test changes the number,
+undoes the change and compares every byte of the file.
+
+** Who can edit what?
+
+A trusted literate init may contain executable code. A job document read as
+data can be edited by a collaborator with narrower rights. The distinction
+comes from how the host opens the document. A filename extension confers
+no authority. Never pass a shared agenda to the Enchant evaluator merely
+because it ends in =.ec.org=.
+
+The editor should display computed values with a link to their definition.
+A field inherited from a team default can offer “Override here”. For a
+computed function, editing its last returned value would be misleading.
+Let the author expose an explicit input or invite a source edit.
+
+The control to grant publication belongs to the authority that can grant
+it. Editing a property can request permission. A grant may require a
+different person's approval. Show requested and effective permissions
+separately, including the reason for a denial.
+
+* VIII. What the operator sees at five hundred
+
+A page of five hundred status dots makes the person perform the scheduler's
+accounting. Group by the decision the person can make. A suggested opening
+view at 08:15 might read as follows.
+
+#+begin_example
+Morning reviews                                      120 runs
+  3 need your decision       5 infrastructure failures
+ 92 complete                12 running                8 waiting
+
+Decide
+  2 reports concern commits that have since changed       [Compare]
+  1 report requests permission to publish                 [Inspect]
+
+Investigate
+  5 failures share one unavailable browser image           [Details]
+#+end_example
+
+These categories are exclusive for the summary. Details can carry several
+tags. Each group expands to the evidence behind it and then to a run,
+attempt, report or live session. Show the age of the last update. When a
+client reconnects, fetch a consistent snapshot and resume events from its
+cursor. If the cursor is too old, explain that a refresh occurred.
+
+Preserve focus by stable ID. A user reading a report should never have the
+selection jump because a worker emitted output. Keep the existing preference
+for ordering projects by session creation useful at fleet scale. Aggregate
+notifications for a shared cause. A bulk action must show the precise set
+of runs it will affect and revalidate that set at execution.
+
+The terminal, desktop and phone can share Enchant data and command handlers.
+They need different layouts. On a phone the first useful action may be to
+read a diff and defer a decision. On a desktop it may be to open the guest
+and compare the report against a running application. Both should agree
+about what happened when the person pressed “Approve”.
+
+* IX. Workstation as the first distribution
+
+A contributor who clones the public repository should be able to start a
+shell, detach, return, define a command and run a local demonstration job.
+The demonstration should use a deterministic fake agent and require neither
+a paid model nor an account on the team's infrastructure.
+
+The first distribution supplies Enchant namespaces through Nix and an
+example init that imports them. Existing users choose whether to import
+those defaults. A clean start should make it possible to diagnose the public
+package without executing personal or institutional extensions.
+
+| Resource | Public behavior | Workstation module |
+|----------+-----------------+--------------------|
+| Inbox | Local records | Station delivery and replies |
+| Captures | Local Org destination | Team Machine routing |
+| People | Explicit peers | Account directory and tailnet |
+| Titles | Command name | Selected model gateway |
+| Execution | Local trusted process | Managed ECVM capacity |
+| Jobs | Schedules, runs and reports | Review procedures and grants |
+
+Each line is a proposed extraction boundary. Several paths in the current
+daemon still consult Workstation services directly. The desktop still has a
+separate configuration path. Public Enchant source pins coexist with local
+runtime and compositor patches. See [[file:../DEPENDENCIES.md][the dependency inventory]] for the
+starting point. Track patch removal against actual upstream revisions.
+
+The strongest test of the extension API is to build the Workstation edition
+without modifying core. If Station Inbox needs a private branch inside the
+renderer, identify the missing public operation. If only one provider needs
+a particular account field, keep that field inside the provider.
+
+* X. An experimental programme
+
+** Establish correctness before throughput
+
+Use a deterministic clock, a fake worker that can withhold acknowledgments
+and a publisher that can accept a request then drop the reply. Generate
+event sequences and replay each from a clean store. Check the following
+claims after each transition.
+
+1. Every accepted request key has at most one original run.
+2. A dispatched prompt can be traced to immutable inputs and an attempt.
+3. Only the current generation can commit the accepted result.
+4. No privileged action begins after its grant has been revoked at the
+   authority. Ambiguous earlier requests remain visible until reconciled.
+5. Reserved resources remain within policy, including unresolved assignments.
+6. Replaying the records yields the same state and summary counts.
+7. Editing any one supported Org field leaves unrelated bytes untouched.
+
+Retain the smallest failing event sequence as a regression fixture. Include
+the clock, input document, configuration generation and fake provider replies.
+Repeat with a process kill between every durable write and acknowledgment.
+
+** Scale tests
+
+Run the same workload at 1, 20, 100 and 500 active attempts. Separate three
+experiments. Simulated workers measure scheduler and client cost. Real idle
+guests measure VM density and boot behavior. Real builds and browser tests
+measure useful throughput under contention. Report the actual number of
+guests and hosts in each result. Never infer VM capacity from the simulation.
+
+For each trial record hardware, runtime revision, quotas, traffic shape,
+warm-up, duration and repetitions. Compare with the existing local daemon
+on the same host at one active session. Publish raw samples alongside
+percentiles. Count rejected work and lost events.
+
+| Measurement | Initial acceptance question |
+|-------------+-----------------------------|
+| Local keystroke to paint | Does p95 stay below 50 ms during a fleet burst? |
+| Summary freshness | Does p95 stay under 2 s while connected? |
+| Scheduler recovery | Can it reconcile 500 simulated attempts within 30 s? |
+| Detached output | Does frontend memory plateau under continuous output? |
+| Failure isolation | Can one stalled viewer delay another user's cancel? |
+| Operator effort | Can a person identify one shared failure without opening five runs? |
+
+These are proposed budgets and questions. Revise them after baseline
+measurement. A fast interface with an incorrect approval count fails the
+experiment regardless of latency.
+
+** The smallest useful implementation sequence
+
+1. Reproduce the queued-prompt discrepancy. Freeze execution inputs while
+   retaining live pause and permission checks. Add a source-to-prompt test.
+2. Separate run and attempt IDs. Introduce a local worker behind the same
+   dispatch contract a guest would use. Retain ordinary interactive shells.
+3. Build a read-only job card and preview, then ship one reversible property
+   edit. Test concurrent changes and malformed documents before bulk edits.
+4. Extract one complete Workstation integration, including error reporting,
+   into an Enchant namespace. Prove a clean standalone installation.
+5. Add the transactional scheduler and simulated workers. Exercise duplicate
+   delivery, recovery and late results. Add one real ECVM worker next.
+6. Measure multiple hosts. Move the Workstation flake to a pinned public
+   package only after a handoff rehearsal and a tested rollback. Keep one
+   active scheduler throughout the cutover.
+
+* Coda
+
+At 08:06 the late worker's report becomes available as evidence. The newer
+attempt still owns the decision. The operator can compare the reports,
+withdraw the replacement if appropriate and leave publishing disabled. The
+record explains which prompt each worker saw. The phone can go back in a
+pocket.
+
+That is the standard by which to judge the workbench. A person should be
+able to change their mind halfway through a morning's work and still know
+what they asked for, what happened and what remains within their control.

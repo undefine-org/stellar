@@ -1,0 +1,44 @@
+name: Build Loomux iOS (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enchant_repo:
+        description: "Optional git URL for beam-lisp--execution-protocol (if building libenchant_ios.a in CI)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "ios/**"
+      - "android/assets/loomux.ecimg"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout Stellar
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Checkout enchant-native (optional)
+        if: ${{ inputs.enchant_repo != '' }}
+        run: |
+          rustup target add aarch64-apple-ios
+          git clone --depth 1 "${{ inputs.enchant_repo }}" "$RUNNER_TEMP/enchant"
+
+      - name: Build unsigned Loomux.ipa
+        env:
+          ENCHANT_REPO: ${{ inputs.enchant_repo != '' && format('{0}/enchant', runner.temp) || '' }}
+        run: |
+          chmod +x ios/build-ipa.sh
+          ./ios/build-ipa.sh "$PWD/Loomux.ipa"
+
+      - name: Upload Loomux.ipa artifact (AltStore / SideStore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Loomux-iOS-unsigned-ipa
+          path: Loomux.ipa
+          retention-days: 30
