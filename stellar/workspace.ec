@@ -9,3 +9,6 @@
 (def mobile-forms! mux/mobile-forms!)
 (def current-user-name mux/current-user-name)
 (def user-uid-map mux/user-uid-map)
+
+(def tune! mux/tune!)
+(def at mux/prism-at)

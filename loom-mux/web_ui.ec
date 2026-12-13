@@ -866,7 +866,7 @@
     [:strong {:id "peekTitle" :style "font-size:15px"} "File Peek"]
     [:div {:style "display:flex;gap:6px"}
      (part-btn "sm mono" "openPeek('ROSTER.ec.org')" "Roster")
-     (part-btn "sm mono" "openPeek('~/.local/state/loom-mux/copilot.bl.org')" "Copilot")
+     (part-btn "sm mono" "openPeek('~/.local/state/loom-mux/copilot.bl.org')" "Prism")
      (part-btn "sm" "closeSheet('peekBackdrop')" (icon-svg :x 15))]
     [:div {:class "sheet-body" :style "gap:10px"}
      [:div {:style "display:flex;gap:8px"}
@@ -884,7 +884,7 @@
      [:div {:id "shareBadge" :class "mono" :style "font-size:11px;color:var(--ink-2)"} ""]
      [:div {:style "display:flex;flex-wrap:wrap;gap:8px"}
       (part-btn "accent" "routeShare('active')" "Active Session")
-      (part-btn "sm" "routeShare('copilot')" "Copilot")
+      (part-btn "sm" "routeShare('copilot')" "Prism")
       (part-btn "sm" "routeShare('inbox')" "Inbox")
       (part-btn "sm" "routeShare('team-machine')" "Team Machine")]]
     nil))
@@ -899,7 +899,7 @@
       (part-btn "accent" "nativeToggleOverlay()" "Floating Bubble")
       (part-btn "sm" "nativeSyncNow()" "Sync init.ec + Datoms")
       (part-btn "sm" "nativeTestBio()" "Biometric Gate")
-      (part-btn "sm" "startVoice('copilot')" "Voice to Copilot")]
+      (part-btn "sm" "startVoice('copilot')" "Voice to Prism")]
      [:div {:style "display:flex;flex-wrap:wrap;gap:6px"}
       (part-btn "sm mono" "nativeHaptic('blocked')" "Blocked")
       (part-btn "sm mono" "nativeHaptic('urgent')" "Urgent")
@@ -1815,7 +1815,7 @@ async function runOmni(){
   const out=document.getElementById('omniResults');if(!q)return;
   haptic('light');
   if(q.startsWith('@')){
-    out.innerHTML=`<div class='hero-quote mono'>Copilot thinking...</div>`;
+    out.innerHTML=`<div class='hero-quote mono'>Prism thinking...</div>`;
     const r=await apiPost({op:'copilot-turn',task:q.slice(1).trim()});
     if(r&&r.ok){
       window._lastCopilotCells=r.cells||[];
@@ -2846,7 +2846,7 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catc
                [:h1 {:class "hdr-title" :id "pageTitle"} "Sessions"]]
               [:div {:class "hdr-tools"}
                [:button {:class "icon-btn" :onclick "openOmni()" :title "Search & Command" :aria-label "Search"} (icon-svg :search 17)]
-               [:button {:class "icon-btn" :onclick "startVoice('copilot')" :title "Voice to Copilot" :aria-label "Voice"} (icon-svg :mic 17)]
+               [:button {:class "icon-btn" :onclick "startVoice('copilot')" :title "Voice to Prism" :aria-label "Voice"} (icon-svg :mic 17)]
                [:button {:class "icon-btn" :onclick "openSettings()" :title "Settings & Tools" :aria-label "Settings"} (icon-svg :sliders 17)]]]
              [:div {:class "conn-banner" :id "connBanner"} "● Reconnecting to work..."]
              [:div {:id "nowBar"}

@@ -27,6 +27,7 @@
             [stellar.core.tailnet-sync :as tailnet-sync]
             [stellar.core.work-model :as wm]
             [stellar.core.settings :as settings]
+            [stellar.core.prism :as prism]
             [ui.theme :as theme]
             [stellar.core.motion :as mo]
             [stellar.core.rescue :as rescue]
@@ -2557,7 +2558,7 @@ exit 0")
               (some? @*update-available*) "⬆ New loom: Ctrl+g u"
               :else "")
         right (cond
-                (:prefix-mode st) " PREFIX: b buf │ h copilot │ r run-cells │ : repl │ P palette │ c new │ | vsplit │ d detach "
+                (:prefix-mode st) " PREFIX: b buf │ h Prism │ r run-cells │ : repl │ P palette │ c new │ | vsplit │ d detach "
                 work? " Alt+b Buffers  Alt+x Commands "
                 :else " Alt+a Triage  Alt+b Buffers  Alt+x Commands ")
         right (if (> (+ (count brand) (count right) 8) cols) "" right)
@@ -3160,8 +3161,8 @@ exit 0")
                         (vec (map-indexed (fn [i ln] {:text (str (if (= i 0) prefix pad) ln) :style style})
                                           (wrap-text-lines txt (max 8 (- w (count prefix))))))))
             card (cond
-                   pending [{:text "✦ copilot is reading the thread…" :style :h1} {:text "" :style :body}]
-                   (nil? prop) [{:text "✦ No proposal yet  ·  [a] ask the copilot  ·  [A] pick a project" :style :muted}
+                   pending [{:text "✦ Prism is reading the thread…" :style :h1} {:text "" :style :body}]
+                   (nil? prop) [{:text "✦ No proposal yet  ·  [a] ask Prism  ·  [A] pick a project" :style :muted}
                                 {:text "" :style :body}]
                    :else
                    (vec (concat
@@ -3940,7 +3941,7 @@ exit 0")
           (= kind :copilot)
           (let [res-row (max 2 (- rows 2))
                 res2-row (max 2 (- rows 1))
-                prompt (str " ✦ copilot> " buf "▏")
+                prompt (str " ✦ Prism> " buf "▏")
                 res-txt (if (> (count (or (:result ov) "")) 0)
                           (str " ✦ " (:result ov))
                           " Ask anything across tabs, inbox, or mux config (Enter run · Esc close)")
@@ -4644,7 +4645,7 @@ exit 0")
                        "brief" "" "prompt" "" "by" "topic"}))]
      (when (not (get-in @*state* [:work :projects-loaded?])) (try (refresh-projects!) (catch _ nil)))
      (reset! *state* (cond-> (assoc-in @*state* [:work :assigning tid] true)
-                       (not quiet?) (assoc :status-msg (str "Copilot is reading " (:title th) "…"))))
+                       (not quiet?) (assoc :status-msg (str "Prism is reading " (:title th) "…"))))
      (compose-and-send-frame! true)
      (try
        (harness/assign-thread-async!
@@ -4656,8 +4657,8 @@ exit 0")
                    a (if (> (count (get a "project")) 0) a (merge a (select-keys (by-topic) ["project" "path"])))]
                (finish! a (str "✦ " (get wm/action-label (get a "action") "proposal")
                                (if (> (count (get a "project")) 0) (str " → " (get a "project")) ""))))
-             (finish! (when-not quiet? (by-topic)) "Copilot unavailable — matched by topic"))))
-       (catch e (finish! (when-not quiet? (by-topic)) "Copilot unavailable — matched by topic"))))))
+             (finish! (when-not quiet? (by-topic)) "Prism unavailable — matched by topic"))))
+       (catch e (finish! (when-not quiet? (by-topic)) "Prism unavailable — matched by topic"))))))
 
 (def proposal-parallel 2)
 
@@ -5368,11 +5369,16 @@ exit 0")
       (let [extra (subs raw-str 0 (- (count raw-str) 1))
             full-buf (str buf extra)]
         (cond
+          (and (= kind :copilot) (not (starts-with? full-buf "chat ")))
+          (let [txt (prism-overlay! full-buf)]
+            (swap! *state* assoc :overlay {:kind :copilot :buf "" :result txt})
+            (compose-and-send-frame! true))
+
           (= kind :copilot)
           (do
             (reset! *state* (assoc @*state* :overlay {:kind :copilot :buf "" :result "Thinking via stellar.core.harness..."}))
             (compose-and-send-frame! true)
-            (run-mux-copilot-async! full-buf
+            (run-mux-copilot-async! (subs full-buf 5)
                                     (fn [txt]
                                       (when (= (get-in @*state* [:overlay :kind]) :copilot)
                                         (reset! *state* (assoc @*state* :overlay {:kind :copilot :buf "" :result txt}))
@@ -5711,10 +5717,10 @@ exit 0")
     (cond
       (= ch "b") (do (open-buffers-overlay!)
                      (compose-and-send-frame! true))
-      (= ch "h") (do (reset! *state* (assoc @*state* :overlay {:kind :copilot :buf "" :result ""}))
+      (= ch "h") (do (reset! *state* (assoc @*state* :overlay {:kind :copilot :buf "" :result "Prism · Try focus mode, light theme, rail 32 or show. Prefix chat for model help."}))
                      (compose-and-send-frame! true))
       (= ch "r") (do (let [r (run-last-copilot-cells!)]
-                       (set-status-msg! (str "Copilot cells: " (:summary r))))
+                       (set-status-msg! (str "Prism cells: " (:summary r))))
                      (compose-and-send-frame! true))
       (= ch "f") (do (open-peek-overlay! "ROSTER.ec.org")
                      (compose-and-send-frame! true))
@@ -5930,7 +5936,7 @@ exit 0")
 
 ;; ── Unified In-Process Enchant Harness (stellar.core.harness) ─────────────────────────
 ;; Powers: non-jittery tab titles + 1-line summaries + 1-tap reply chips,
-;;         Station thread briefs, and the live Ctrl+g h Mux Copilot (.bl.org).
+;;         Station thread briefs, and the live Ctrl+g h Prism (.bl.org).
 
 (def *auto-title-meta* (atom {}))
 
@@ -6033,7 +6039,60 @@ exit 0")
                        (:tabs st))]
     (str "Open tabs:\n" (join "\n" tab-lines))))
 
-;; ── Ergonomic Copilot & init.ec Helper API ───────────────────────────────────
+(defn prism-current []
+  (let [orders (merge wm/default-triage-order @*triage-order*)]
+    {:theme (or (:theme @*state*) "dark")
+     :rail (or (get-in @*state* [:work :rail-width]) :auto)
+     :projects (if (fn? (:projects orders)) :custom (:projects orders))
+     :sessions (if (fn? (:sessions orders)) :custom (:sessions orders))}))
+
+(defn install-display! [prefs]
+  (prism/validate prefs)
+  (set-triage-order! (select-keys prefs [:projects :sessions]))
+  (swap! *state* (fn [st] (-> st (assoc :theme (:theme prefs))
+                              (assoc-in [:work :rail-width] (when (int? (:rail prefs)) (:rail prefs))))))
+  (when-let [staged (work-staged-entry @*state*)]
+    (let [metrics (work-layout-metrics @*state*)]
+      (resize-stage-pane-now! (:id (:pane staged)) (:stage-rows metrics) (:stage-cols metrics))))
+  prefs)
+
+(defn prism-command! [args]
+  (let [reply (prism/dispatch! args (prism-current) install-display!)]
+    (when (and (:ok reply) (contains? #{"apply" "undo" "restore"} (first args)))
+      (compose-and-send-frame! true))
+    reply))
+
+(defn tune!
+  "Apply a map of :theme, :rail, :projects or :sessions to this daemon. Use stellar prism save to persist."
+  [patch]
+  (let [current (prism-current)
+        next (prism/validate (merge current (prism/validate patch)))]
+    (if @prism/journal
+      (do (prism/observe! current)
+          (prism/apply! :repl next install-display!)
+          (compose-and-send-frame! true))
+      (install-display! next))
+    next))
+
+(defn prism-at
+  "Read the workspace known at transaction tx, effective at epoch milliseconds ms."
+  [tx ms]
+  (:world (prism-command! ["at" (str tx) (str ms)])))
+
+(def *prism-confirm* (atom nil))
+(defn prism-overlay! [input]
+  (let [s (trim input)
+        action (contains? #{"apply" "discard" "save" "undo"} s)
+        reply (if action
+                (prism-command! [s (or @*prism-confirm* "")])
+                (prism-command! (if (= s "show") ["show"] ["ask" s])))]
+    (reset! *prism-confirm* (:ticket reply))
+    (cond
+      (:error reply) (str (:error reply) " Type show to refresh.")
+      (:pending reply) (str "Preview · " (get-in reply [:pending :code]) "\nType apply or discard.")
+      :else (str (prism/form (:live reply)) "\n" (if (= s "save") "Saved." "Type save to keep or undo to revert.")))))
+
+;; ── Ergonomic Prism & init.ec Helper API ───────────────────────────────────
 
 (defn focus!
   "Focus a tab by id, name, or 1-based index."
@@ -6082,7 +6141,7 @@ exit 0")
       {:ok false :error (str "tab not found: " tab-ref)})))
 
 (defn tabs-summary
-  "Return a compact vector of live tabs for Copilot & init.ec scripts."
+  "Return a compact vector of live tabs for Prism & init.ec scripts."
   []
   (mapv (fn [t]
           {:id (:id t) :name (:name t) :project (:project t)
@@ -6097,7 +6156,8 @@ exit 0")
   {:ok true :message (str msg)})
 
 (def mux-copilot-system-prompt
-  (str "You are Loomux Copilot, a live Enchant Native harness running INSIDE the user's terminal multiplexer. "
+  (str "You are Stellar Prism, a live Enchant Native harness running INSIDE the user's terminal multiplexer. "
+       "For display changes prefer (stellar.core/tune! {:rail 32 :sessions :urgency}). Never save changes without an explicit request. "
        "Available in-process helpers you can call inside #+begin_src enchant cells:\n"
        "  (stellar.core/focus! \"tab-id-or-name\")\n"
        "  (stellar.core/send! \"tab-or-pane-id\" \"command\")\n"
@@ -6124,7 +6184,7 @@ exit 0")
 (defn toggle-copilot-yolo! []
   (let [nv (not @*copilot-yolo*)]
     (reset! *copilot-yolo* nv)
-    (set-status-msg! (str "Copilot YOLO auto-exec: " (if nv "ON" "OFF (confirm with Ctrl+g r)")))
+    (set-status-msg! (str "Prism YOLO auto-exec: " (if nv "ON" "OFF (confirm with Ctrl+g r)")))
     {:ok true :yolo nv}))
 
 (defn run-mux-copilot-async! [prompt on-done]
@@ -6151,7 +6211,7 @@ exit 0")
                           :else p))]
             (compose-and-send-frame! true)
             (on-done brief))
-          (on-done (str "Copilot error: " (:error res))))))))
+          (on-done (str "Prism error: " (:error res))))))))
 
 (defn run-mux-copilot-sync! [prompt]
   (let [dp (copilot-doc-path)
@@ -6995,7 +7055,7 @@ exit 0")
                                :fn #(show-job-card! 0 nil)})
   (def-command! :peek-roster {:doc "Peek Loomux Wave 2/3 Roster (.ec.org)" :key "Ctrl+g f" :category :docs
                               :fn (fn [] (open-peek-overlay! "ROSTER.ec.org") (compose-and-send-frame! true))})
-  (def-command! :peek-copilot {:doc "Peek live Copilot transcript (copilot.bl.org)" :category :docs
+  (def-command! :peek-copilot {:doc "Peek live Prism transcript (copilot.bl.org)" :category :docs
                                :fn (fn [] (open-peek-overlay! (copilot-doc-path)) (compose-and-send-frame! true))})
   (def-command! :tm-sync-active {:doc "Sync active tab summary to linked Team Machine .ec.org dossier" :category :tm
                                  :fn (fn []
@@ -7007,9 +7067,12 @@ exit 0")
                                  :fn #(split-active-tab! :v (default-shell) [] nil)})
   (def-command! :split-horizontal {:doc "Split active tab horizontally" :key "Ctrl+g -" :category :mux
                                    :fn #(split-active-tab! :h (default-shell) [] nil)})
-  (def-command! :copilot {:doc "Open in-process Mux Copilot (stellar.core.harness)" :key "Ctrl+g h" :category :ai
+  (def-command! :prism {:doc "Prism · preview workspace changes" :category :config
+                         :fn (fn [] (swap! *state* assoc :overlay {:kind :copilot :buf "" :result prism/help-text})
+                                    (compose-and-send-frame! true))})
+  (def-command! :copilot {:doc "Open in-process Prism (stellar.core.harness)" :key "Ctrl+g h" :category :ai
                           :fn (fn []
-                                (swap! *state* assoc :overlay {:kind :copilot :buf "" :result ""})
+                                (swap! *state* assoc :overlay {:kind :copilot :buf "" :result "Prism · Try focus mode, light theme, rail 32 or show. Prefix chat for model help."})
                                 (compose-and-send-frame! true))})
   (def-command! :auto-title-tabs {:doc "Auto-name all tabs using fast DeepSeek model" :category :mux
                                   :fn (fn [] (auto-title-all-tabs! true) (set-status-msg! "Auto-naming tabs via DeepSeek..."))})
@@ -7035,11 +7098,11 @@ exit 0")
                                       (reset! *state* (assoc s :theme (if (= (:theme s) "light") "dark" "light"))))})
   (def-command! :open-repl {:doc "Open live Lisp-machine REPL overlay" :key "Ctrl+g :" :category :repl
                             :fn #(reset! *state* (assoc @*state* :overlay {:kind :repl :buf "" :result ""}))})
-  (def-command! :copilot-run-cells {:doc "Run extracted Enchant cells from last Copilot turn" :key "Ctrl+g r" :category :ai
+  (def-command! :copilot-run-cells {:doc "Run extracted Enchant cells from last Prism turn" :key "Ctrl+g r" :category :ai
                                     :fn (fn []
                                           (let [r (run-last-copilot-cells!)]
-                                            (set-status-msg! (str "Copilot cells: " (:summary r)))))})
-  (def-command! :copilot-toggle-yolo {:doc "Toggle Copilot YOLO auto-exec for Enchant cells" :category :ai
+                                            (set-status-msg! (str "Prism cells: " (:summary r)))))})
+  (def-command! :copilot-toggle-yolo {:doc "Toggle Prism YOLO auto-exec for Enchant cells" :category :ai
                                       :fn (fn [] (toggle-copilot-yolo!))})
   (def-command! :reload-init {:doc "Hot-reload ~/.config/loom-mux/init.ec" :category :config
                               :fn (fn []
@@ -7168,7 +7231,10 @@ mv -f \"$file.tmp\" \"$file\""
         r))))
 
 (defn reload-init! []
-  (load-user-init!))
+  (let [result (load-user-init!)]
+    (when (and (:ok result) @prism/journal)
+      (prism/refresh! (prism-current) install-display!))
+    result))
 
 (defn scaffold-init! []
   (let [init-path (user-init-path)
@@ -7410,6 +7476,17 @@ mv -f \"$file.tmp\" \"$file\""
 
       (= op "detach")
       (do (detach-client! "user-detach") :closed)
+
+      (= op "prism")
+      (let [args (get msg "args")
+            reply (if (= "board" (first args))
+                    (assoc (prism-command! ["show"]) :tabs (tabs-summary)
+                           :active (:active-tab @*state*)
+                           :jobs (:jobs (stellar.core.jobs/job-command ["settings"]))
+                           :runs (vec (take 30 (:runs (stellar.core.jobs/job-command ["runs"])))))
+                    (prism-command! args))]
+        (send-json-line! fd reply)
+        :done)
 
       (= op "jobs")
       (do (send-json-line! fd (stellar.core.jobs/job-command (get msg "args"))) :done)
@@ -9887,6 +9964,10 @@ mv -f \"$file.tmp\" \"$file\""
           (when @stellar.core.jobs/*agenda-file* (stellar.core.jobs/load-runs!)))
       (let [got (try (ec.sd/listen-fds) (catch _ []))]
         (when (seq got) (restore-from-fdstore! session got))))
+    (prism/begin! @*boot-id*
+      (when (and (= "1" (ec.sys/env "STELLAR")) (not= "1" (ec.sys/env "STELLAR_CLEAN")))
+        (str (parent-dir (user-init-path)) "/prism/preferences.ec.org"))
+      (prism-current) install-display!)
     (try (announce-rescue!) (catch _ nil))
     (let [lfd (listen-unix-retry! sock-path)
           hfd (when (and (int? wport) (> wport 0))
@@ -10256,7 +10337,7 @@ mv -f \"$file.tmp\" \"$file\""
       (send-json-line! @fd-ref {:type "attach"
                                 :rows (:rows sz)
                                 :cols (:cols sz)
-                                :theme (or theme "dark")
+                                :theme theme
                                 :work (boolean focus-work?)
                                 :stage (= focus-work? :stage)})
       (let [pending-sz (atom nil)
@@ -10318,7 +10399,7 @@ mv -f \"$file.tmp\" \"$file\""
                               (send-json-line! nfd {:type "attach"
                                                     :rows rr
                                                     :cols rc
-                                                    :theme (or theme "dark")
+                                                    :theme theme
                                                     :work false})
                               (recur "" rr rc)))
                           :detached)))
@@ -10356,7 +10437,7 @@ mv -f \"$file.tmp\" \"$file\""
                                 (send-json-line! nfd {:type "attach"
                                                       :rows (:rows new-sz)
                                                       :cols (:cols new-sz)
-                                                      :theme (or theme "dark")
+                                                      :theme theme
                                                       :work false})
                                 (recur "" (:rows new-sz) (:cols new-sz)))
                               :detached)))
@@ -10371,7 +10452,7 @@ mv -f \"$file.tmp\" \"$file\""
 ;; ── CLI Entrypoint ───────────────────────────────────────────────────────────
 
 (defn parse-cli [argv]
-  (loop [i 0 cmd nil session (default-session) theme (env-or "LOOM_TUI_THEME" "dark")
+  (loop [i 0 cmd nil session (default-session) theme (env-or "LOOM_TUI_THEME" nil)
          work? false name-opt nil cwd-opt nil herdr-opt nil proj-opt nil fmt-opt "plain"
          unwrap? false focus? true dir-opt "v" enter? true web-port nil handoff-sock nil rest-args []]
     (if (>= i (count argv))
@@ -10497,6 +10578,23 @@ never reopened twice; tabs you closed yourself are never in the record.")
                          "Nothing lost: every recorded session is running. Try `loom-mux rescue --scan` or `loom-mux rescue list`.")))
             (when (seq (rows "failed")) (ec.sys/exit 1))))))))
 
+(defn prism-cli [session args]
+  (let [call (fn [argv] (rpc-call! session {:op "prism" :args argv}))
+        cmd (first args)]
+    (try
+      (if (= cmd "model")
+        (let [snapshot (call ["show"])
+              _ (when-not (get snapshot "ok") (throw (get snapshot "error")))
+              result (harness/ask-json!
+                       (str "Suggest a display change for Stellar. Reply with a JSON object containing ONLY changed keys. "
+                            "Allowed: theme dark/light, rail integer 18 through 80 or auto, projects created/name/urgency, "
+                            "sessions created/opened/urgency. No tools, code or prose. For unrelated requests return {}. Current settings: "
+                            (ec.data.codec.json/encode (get snapshot "live")) "\nRequest: " (join " " (rest args))))]
+          (when-not (:ok result) (throw "Model unavailable or returned invalid JSON. Try stellar prism ask instead."))
+          (call ["set" (ec.data.codec.json/encode (:ok result)) (get snapshot "ticket")]))
+        (call args))
+      (catch e {:ok false :error (str e)}))))
+
 (defn main []
   (let [cli (parse-cli (vec (ec.sys/argv)))
         cmd (:cmd cli)
@@ -10582,6 +10680,12 @@ never reopened twice; tabs you closed yourself are never in the record.")
       (= cmd "backend")    (println (ec.data.codec.json/encode (ec.vt/backend)))
       (= cmd "columns")    (println (ec.data.codec.json/encode (rpc-call! session {:op "open-columns"})))
       (= cmd "status")     (println (ec.data.codec.json/encode (rpc-call! session {:op "status"})))
+      (and (= cmd "prism") (= (first args) "connect"))
+      (do (ec.unix/close (ensure-daemon! session theme))
+          (println (ec.data.codec.json/encode (prism-cli session ["show"]))))
+      (= cmd "prism") (let [result (prism-cli session args)]
+                          (println (ec.data.codec.json/encode result))
+                          (when (= false (get result "ok" (:ok result))) (ec.sys/exit 1)))
       (= cmd "settings") (settings/run! (fn [argv] (rpc-call! session {:op "jobs" :args argv})))
       (= cmd "jobs") (println (ec.data.codec.json/encode (rpc-call! session {:op "jobs" :args args})))
       (= cmd "setup") (println (ec.data.codec.json/encode (setup-preview)))
