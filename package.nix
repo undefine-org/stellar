@@ -87,6 +87,13 @@ let
         if [[ "''${STELLAR_CLEAN:-}" == 1 ]]; then export STELLAR_PROFILE=stellar-clean; fi
         if [[ $# == 0 ]]; then set -- attach; fi
         case "$1" in
+          outcome)
+            shift
+            export PATH=${pkgs.git}/bin:${pkgs.openssh}/bin:${pkgs.rsync}/bin:"$PATH"
+            export STELLAR_MODULES=${loomMuxSource}
+            ${pkgs.lib.optionalString (ecvmSdk != null) "export STELLAR_ECVM_SDK=\"\${STELLAR_ECVM_SDK:-${ecvmSdk}}\""}
+            exec ${pkgs.python3}/bin/python3 ${./tools/outcomes}/main.py "$@"
+            ;;
           canvas)
             shift
             export PATH=${pkgs.git}/bin:"$PATH"
@@ -98,7 +105,7 @@ let
             exec ${pkgs.bash}/bin/bash ${./tools/tour.sh} "$0" ${./research/2612-stellar-together.ec.org} ${./examples/tour/meeting.ec.org} "$@"
             ;;
           -h|--help|help)
-            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | canvas | prism | settings | jobs | setup | shutdown]"
+            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | canvas | outcome | prism | settings | jobs | setup | shutdown]"
             exit 0 ;;
         esac
       ''}
