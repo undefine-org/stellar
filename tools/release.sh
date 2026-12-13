@@ -9,7 +9,7 @@ git archive --format=tar --prefix="$name/" "$commit" | gzip -n >"$tmp/$name.tar.
 tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
 (
   cd "$tmp/$name"
-  test -s LICENSE && grep -q 'AGPL-3.0-only' NOTICE.md
+  test -s LICENSE && grep -Fq 'EPL-2.0' NOTICE.md && grep -Fq 'Eclipse Public License - v 2.0' LICENSE
   if find . -type f \( -name '*.ecimg' -o -name '*.wasm' -o -name '*.apk' -o -name '*.ipa' -o -name '*.pem' -o -name '.env' \) -print -quit | grep -q .; then
     echo "Unexpected binary or private file in source archive" >&2
     exit 1

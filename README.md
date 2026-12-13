@@ -77,7 +77,7 @@ Read the [implementation plan](research/2612-stellar-plan.ec.org),
 [Unified execution in Stellar](research/2612-unified-execution.ec.org)
 for the proposed fleet and application architecture.
 
-Stellar is licensed under [AGPL-3.0-only](LICENSE). See [NOTICE.md](NOTICE.md).
+Stellar is licensed under [EPL-2.0](LICENSE). See [NOTICE.md](NOTICE.md).
 
 ## Rebuild the interactive site
 
