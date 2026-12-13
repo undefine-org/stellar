@@ -254,7 +254,7 @@
      "props" (:props j) "allow" (allowed-actions j) "tags" (:tags j) "body" (resolve-includes (:body j))
      "title" (:title j) "agent" (or (prop j "AGENT") "claude")
      "macros" (or (:macros doc) {}) "keywords" (or (:keywords doc) {})
-     "report" (if (blank? template) (default-report j)
+     "report" (if (blank? template) (or (:report-template p) (default-report j))
                   (or (read-file (resolve-path template)) (default-report j)))}))
 
 (defn- admitted-job [r]
@@ -1021,12 +1021,19 @@
     (when (not= 1 (count matches)) (throw "Missing or ambiguous job ID"))
     (first matches)))
 
+(def review-modes
+  {"draft" [] "comments" ["pr.comment"] "suggestions" ["pr.comment" "pr.suggest"]
+   "fixes" ["pr.push"] "review-and-fixes" ["pr.comment" "pr.suggest" "pr.push"]})
+
 (defn- patch-job [text id op value]
   (let [job (unique-job text id)
         lines (vec (String/split text "\n"))
         start (- (:line job) 1)
         end (+ start (count (String/split (:source job) "\n")))
         headline (nth lines start)
+        permissions? (contains? #{"draft" "permissions"} op)
+        choices (when permissions? (get review-modes (if (= op "draft") "draft" value)))
+        requested (join " " choices)
         edits (cond
                 (= op "limit")
                 (do
@@ -1036,11 +1043,13 @@
                                (when-let [[_ l old r] (re-find #"^(\s*:MAX_LIVE:\s*)([0-9]+)(\s*)$" (nth lines i))]
                                  [i (str l value r)]))
                              (range (+ start 1) (min end (count lines))))))
-                (= op "draft")
-                (do (when-not (= "ecvm" (prop job "RUNTIME")) (throw "Only ECVM reviews have a draft setting"))
+                permissions?
+                (do (when (or (nil? choices) (not (subset-of? choices (:allow (get @*policies* id)))))
+                      (throw "Permission unavailable in trusted init"))
+                    (when-not (= "ecvm" (prop job "RUNTIME")) (throw "Only ECVM reviews have a draft setting"))
                     (vec (keep (fn [i]
                                  (when-let [[_ prefix] (re-find #"^(\s*:ALLOW:).*" (nth lines i))]
-                                   [i (str prefix (if (ends-with? (nth lines i) "\r") "\r" ""))]))
+                                   [i (str prefix (when (seq requested) (str " " requested)) (if (ends-with? (nth lines i) "\r") "\r" ""))]))
                                (range (+ start 1) (min end (count lines))))))
                 (contains? #{"pause" "enable"} op)
                 (let [[_ prefix state tail] (re-find #"^(\*\s+)(\S+)(.*)$" headline)]
@@ -1056,7 +1065,7 @@
               (not= (:children job) (:children after))
               (cond
                 (= op "limit") (not= (assoc (:props job) "MAX_LIVE" value) (:props after))
-                (= op "draft") (not= (assoc (:props job) "ALLOW" "") (:props after))
+                permissions? (not= (assoc (:props job) "ALLOW" requested) (:props after))
                 :else (not= (= op "enable") (:active? after))))
       (throw "Edit would change unrelated content or invalid job state"))
     result))
@@ -1108,6 +1117,22 @@
         (cond
           (or (nil? op) (= op "list")) (assoc (status) :ok true :revision (:revision @*doc*))
           (= op "runs") {:ok true :runs (run-cards)}
+          (= op "inspect")
+          (let [r (run id)]
+            (if r
+              {:ok true :run id :state (:state r) :attempt (fact r "attempt")
+               :events (mapv #(select-keys % ["t" "a" "v" "reason" "digest" "seq"]) (:facts r))
+               :report (read-file (str (:dir r) "/report.ec.org"))}
+              {:ok false :error "Unknown run"}))
+          (= op "settings")
+          (assoc (status) :ok true :revision (:revision @*doc*) :capacity @*capacity*
+            :jobs (mapv (fn [row]
+                          (let [j (job (:id row)) grant (get @*policies* (:id j))]
+                            (assoc row :title (:title j) :agent (prop j "AGENT") :runtime (prop j "RUNTIME")
+                              :requested-limit (prop j "MAX_LIVE") :repo (prop j "REPO")
+                              :modes (when (= "ecvm" (prop j "RUNTIME"))
+                                       (vec (keep (fn [[mode acts]] (when (subset-of? acts (:allow grant)) mode)) review-modes))))))
+                        (:jobs (status))))
           (= op "revoke")
           (let [r (run id)]
             (cond
@@ -1118,7 +1143,7 @@
                         {:ok true :run id})))
           (= op "new") (edit-job! op id nil (nth args 2 nil))
           (nil? j) {:ok false :error "Unknown job"}
-          (= op "limit") (edit-job! op id (nth args 2 nil) (nth args 3 nil))
+          (contains? #{"limit" "permissions"} op) (edit-job! op id (nth args 2 nil) (nth args 3 nil))
           (contains? #{"pause" "enable" "undo" "redo" "draft"} op) (edit-job! op id nil (nth args 2 nil))
           (= op "preview") (if-let [e (policy-error j)] {:ok false :error e}
                                {:ok true :job id :limit (limit-for j) :execution (admission j)})
@@ -1129,7 +1154,7 @@
                                  (reset! *last-tick* 0)
                                  (tick!)
                                  {:ok true :run (:id r)}))
-          :else {:ok false :error "Use jobs list, runs, preview, run, revoke, new, limit, pause, enable, draft, undo or redo"}))
+          :else {:ok false :error "Use jobs list, runs, preview, run, revoke, new, limit, permissions, settings, inspect, pause, enable, draft, undo or redo"}))
       (catch e {:ok false :error (str e)}))))
 
 (defn- today [] (oj/compact-stamp (local-now)))
@@ -1148,7 +1173,8 @@
   (doseq [[id grant] (or (:grants opts) {})]
     (when (or (not (string? id)) (blank? id) (not= id (oj/slug id))
               (not (map? grant)) (blank? (:repo grant))
-              (not (subset-of? (keys grant) [:repo :packages :max-live :seconds :commands :allow]))
+              (not (subset-of? (keys grant) [:repo :packages :max-live :seconds :commands :allow :report-template]))
+              (and (contains? grant :report-template) (not (string? (:report-template grant))))
               (not (subset-of? (:allow grant) ["pr.comment" "pr.suggest" "pr.push"]))
               (and (contains? (set (:allow grant)) "pr.suggest") (not (contains? (set (:allow grant)) "pr.comment")))
               (some #(let [v (get grant % 1)] (not (and (int? v) (> v 0) (<= v 1000000))))

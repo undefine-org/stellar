@@ -40,6 +40,7 @@ let
     cp ${./loom-mux/tailnet_sync.ec} "$out/stellar/core/tailnet_sync.ec"
     cp ${./loom-mux/work_model.ec} "$out/stellar/core/work_model.ec"
     cp ${./loom-mux/jobs.ec} "$out/stellar/core/jobs.ec"
+    cp ${./loom-mux/settings.ec} "$out/stellar/core/settings.ec"
     cp ${./loom-mux/execution.ec} "$out/stellar/core/execution.ec"
     cp ${./loom-mux/org_jobs.ec} "$out/stellar/core/org_jobs.ec"
     cp ${./loom-mux/motion.ec} "$out/stellar/core/motion.ec"
@@ -90,7 +91,7 @@ let
             exec ${pkgs.bash}/bin/bash ${./tools/tour.sh} "$0" ${./research/2612-stellar-together.ec.org} ${./examples/tour/meeting.ec.org} "$@"
             ;;
           -h|--help|help)
-            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | jobs | setup | shutdown]"
+            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | settings | jobs | setup | shutdown]"
             exit 0 ;;
         esac
       ''}

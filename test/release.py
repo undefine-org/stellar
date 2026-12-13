@@ -55,6 +55,11 @@ def exercise(binary, home):
         competitor.wait(timeout=15)
         print("PASS competing scheduler refused", flush=True)
         assert call("jobs", "preview", "sample")["limit"] == 1
+        ui = sp.check_output([binary, "settings"], env=env, cwd=home, timeout=20,
+                             input="l\n3\nu\nU\nu\nn\nfirst-task\nu\nq\n", text=True)
+        assert ui.count("Saved.") == 6, ui
+        assert len(call("jobs", "list")["jobs"]) == 1
+        assert call("jobs", "preview", "sample")["limit"] == 1
         def evaluate(expr):
             return call("eval", expr)["value"]
         assert evaluate('(do (show-job-card! 0 nil) (:id (:overlay @*state*)))') == "sample"
@@ -71,6 +76,8 @@ def exercise(binary, home):
         evaluate('(job-card-key! (:overlay @*state*) "q")')
         run = call("jobs", "run", "sample")["run"]
         wait_until(lambda: call("jobs", "runs")["runs"][0]["state"] == "REVIEW")
+        detail = call("jobs", "inspect", run)
+        assert detail["state"] == "REVIEW" and detail["events"] and "Completed" in detail["report"]
         card = call("jobs", "runs")["runs"][0]
         assert card["artifact"] and not card["session"] and card["id"] == run, card
         assert len(call("ls")["tabs"]) == 1
@@ -163,11 +170,17 @@ for i in $(seq 1 90); do [ -d "$HOME" ] && [ ! -e "$HOME/finished" ] || exit 0; 
         def jobs(*args):
             return json.loads(sp.check_output([binary, "jobs", *args], env=env, cwd=home, timeout=15))
         revision = jobs("list")["revision"]
+        assert not jobs("permissions", "check", "suggestions", revision)["ok"]
+        assert not jobs("permissions", "check", "arbitrary", revision)["ok"]
         assert jobs("draft", "check", revision)["ok"]
         assert agenda.read_text() == document.replace(":ALLOW: pr.comment pr.suggest pr.push", ":ALLOW:")
         ask("pr.comment", False)
         ask("pr.push", False)
         ask("draft")
+        changed = jobs("permissions", "check", "comments", jobs("list")["revision"])
+        assert changed["ok"], changed
+        ask("pr.comment")
+        ask("pr.push", False)
         agenda.unlink()
         ask("draft", False)
         agenda.write_text(document)

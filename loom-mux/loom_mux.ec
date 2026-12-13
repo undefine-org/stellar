@@ -26,6 +26,7 @@
             [stellar.core.qr :as qr]
             [stellar.core.tailnet-sync :as tailnet-sync]
             [stellar.core.work-model :as wm]
+            [stellar.core.settings :as settings]
             [ui.theme :as theme]
             [stellar.core.motion :as mo]
             [stellar.core.rescue :as rescue]
@@ -10581,6 +10582,7 @@ never reopened twice; tabs you closed yourself are never in the record.")
       (= cmd "backend")    (println (ec.data.codec.json/encode (ec.vt/backend)))
       (= cmd "columns")    (println (ec.data.codec.json/encode (rpc-call! session {:op "open-columns"})))
       (= cmd "status")     (println (ec.data.codec.json/encode (rpc-call! session {:op "status"})))
+      (= cmd "settings") (settings/run! (fn [argv] (rpc-call! session {:op "jobs" :args argv})))
       (= cmd "jobs") (println (ec.data.codec.json/encode (rpc-call! session {:op "jobs" :args args})))
       (= cmd "setup") (println (ec.data.codec.json/encode (setup-preview)))
       (= cmd "doctor")     (println (ec.data.codec.json/encode (rpc-call! session {:op "doctor"})))

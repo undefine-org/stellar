@@ -20,6 +20,7 @@ import tty
 from pathlib import Path
 
 ENV = os.environ
+PROFILE = ENV.get("STELLAR_PROFILE", "loom-mux")
 RT = Path(ENV.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 FOOT = ENV.get("LOOMUX_DESKTOP_TERMINAL", "foot")
 SELF = [sys.executable, __file__]
@@ -138,6 +139,7 @@ class Task:
             if k.startswith("ENCHANT_FONT_")
             or k
             in (
+                "STELLAR_PROFILE",
                 "LOOMUX_DESKTOP_NAME",
                 "LOOMUX_DESKTOP_TERMINAL",
                 "LOOMUX_ECVM",
@@ -328,7 +330,7 @@ class Workspace(Task):
         self.metrics = RT / (self.unit + ".font")
         self.config = (
             Path(ENV.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-            / "loom-mux"
+            / PROFILE
             / "wm.ec"
         )
         self.cwd = str(Path.home())
@@ -413,7 +415,7 @@ class Workspace(Task):
             data = Path(ENV.get("XDG_DATA_HOME", Path.home() / ".local/share"))
             profile = (
                 data
-                / "loom-mux"
+                / PROFILE
                 / "profiles"
                 / self.uid
                 / task.project_info().get("profile", task.uid)
@@ -835,7 +837,7 @@ def apps():
                     "Build VM  ·  upload tracked project  ·  " + name,
                 )
             )
-    config = Path.home() / ".config/loom-mux/apps.json"
+    config = Path.home() / ".config" / PROFILE / "apps.json"
     if config.exists():
         for name, argv in json.loads(config.read_text()).items():
             if (
@@ -878,7 +880,7 @@ def desktop(args):
         p = sub.add_parser(
             name,
             help={
-                "reload": "Reload ~/.config/loom-mux/wm.ec",
+                "reload": f"Reload ~/.config/{PROFILE}/wm.ec",
                 "picker": "Open separate windows with the classic picker",
                 "list": "Show all sessions and their apps",
                 "status": "Show active desktops",
@@ -917,9 +919,9 @@ def desktop(args):
     try:
         tasks = sessions()
     except (FileNotFoundError, ConnectionRefusedError):
-        if opts.session != "loom" or opts.action in ("stop", "status", "list"):
+        if opts.session != ("stellar" if PROFILE == "stellar" else "loom") or opts.action in ("stop", "status", "list"):
             raise
-        sp.run(["systemctl", "--user", "start", "loom-mux.service"], check=True)
+        sp.run(["systemctl", "--user", "start", PROFILE + ".service"], check=True)
         tasks = sessions()
     shared = desk.state() if opts.action in ("status", "list", "run", "vm") else {}
     if opts.action in ("status", "list"):
