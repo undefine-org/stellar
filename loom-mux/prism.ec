@@ -183,7 +183,7 @@ mv -T -- \"$tmp\" \"$file\""
                         (apply! :restore old install))
             (let [patch (case op
                           "set" (from-json (ec.data.codec.json/decode value))
-                          "ask" (suggest (str/join " " (rest args)))
+                          "ask" (do (when (and instant (re-matches #"[^ ]+/[0-9]+" instant) (not= instant (ticket))) (throw "Workspace changed.")) (suggest (if (= instant (ticket)) value (str/join " " (rest args)))))
                           (throw help-text))
                   next (validate (merge current patch))
                   branch (image/branch-from (:image j) (revision))

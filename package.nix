@@ -87,13 +87,18 @@ let
         if [[ "''${STELLAR_CLEAN:-}" == 1 ]]; then export STELLAR_PROFILE=stellar-clean; fi
         if [[ $# == 0 ]]; then set -- attach; fi
         case "$1" in
+          canvas)
+            shift
+            export PATH=${pkgs.git}/bin:"$PATH"
+            exec ${pkgs.python3}/bin/python3 ${./tools/canvas.py} "$0" ${./tools/canvas.html} "$@"
+            ;;
           --version|version) echo "Stellar 0.1.0"; exit 0 ;;
           tour)
             shift
             exec ${pkgs.bash}/bin/bash ${./tools/tour.sh} "$0" ${./research/2612-stellar-together.ec.org} ${./examples/tour/meeting.ec.org} "$@"
             ;;
           -h|--help|help)
-            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | prism | settings | jobs | setup | shutdown]"
+            echo "Stellar   [--clean] [tour | attach [ID] | daemon | ls | stop ID | tabs | new-tab | rescue | doctor | init-config | reload-init | canvas | prism | settings | jobs | setup | shutdown]"
             exit 0 ;;
         esac
       ''}

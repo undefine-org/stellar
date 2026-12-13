@@ -1,0 +1,155 @@
+"""Private loopback projection. No generic daemon, shell or eval endpoint."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def prism(*args):
+    proc = subprocess.run([options.binary, 'prism', '--', *args], capture_output=True,
+                          text=True, timeout=90)
+    if not proc.stdout:
+        raise ValueError('Stellar could not start. Check the terminal and run stellar doctor.')
+    return json.loads(proc.stdout)
+
+
+def rpc(op, **fields):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(15)
+        client.connect(endpoint)
+        client.sendall(json.dumps(dict(op=op, **fields)).encode()+b'\n')
+        with client.makefile('rb') as stream:
+            return json.loads(stream.readline(8 << 20))
+
+
+def layout(value=None, expected=None):
+    if not layout_path:
+        if value is not None:
+            raise ValueError('Layout saving is disabled in clean mode.')
+        return {}
+    path = layout_path
+    if value is None:
+        data = path.read_bytes() if path.is_file() else b''
+        return dict(value=json.loads(data) if data else None,
+                    revision=hashlib.sha256(data).hexdigest())
+    if (not isinstance(value, dict) or set(value) != {'sessions','jobs','runs','timeline'}
+            or not all(isinstance(box, list) and len(box)==4 and
+                       all(isinstance(n,int) and 0<=n<=5000 for n in box)
+                       and 280<=box[2]<=1200 and 180<=box[3]<=1200 for box in value.values())):
+        raise ValueError('Invalid panel positions.')
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with path.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if path.is_symlink() or layout()['revision'] != expected:
+            raise ValueError('Another window saved a layout. Reload before saving.')
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            f.write(json.dumps(value).encode())
+        os.replace(f.name,path)
+        return layout()
+
+
+def dispatch(req):
+    op=req.get('op')
+    args=req.get('args',[])
+    if not isinstance(args,list) or not all(isinstance(v,str) and 0<len(v)<=8192 and '\x00' not in v for v in args):
+        raise ValueError('Invalid arguments.')
+    if op=='layout':
+        return dict(ok=True,layout=layout(req.get('value'),req.get('revision')))
+    if op=='board':
+        board=rpc('prism',args=['board'])
+        board['folder']=Path.cwd().name
+        board['model']=bool(os.getenv('STELLAR_MODEL_URL') or os.getenv('DEEPSEEK_BASE_URL'))
+        return board
+    if op=='plan':
+        return prism('review')
+    if op=='review' and args==['run']:
+        return prism('review','run')
+    if op in ('model','advise') and len(args)==1:
+        return prism(op,args[0])
+    if op=='inspect' and len(args)==1:
+        return rpc('jobs',args=['inspect',args[0]])
+    if op=='pane' and len(args)==1:
+        return rpc('read-pane',target=args[0],format='plain')
+    if op=='focus' and len(args)==1:
+        return rpc('focus-tab',tab=args[0])
+    if op=='shell' and not args:
+        return rpc('new-tab',cwd=os.getcwd(),name=Path.cwd().name or 'Shell',focus=False)
+    if op in ('ask','set','apply','discard','save','undo','restore','at','doc') and 1<=len(args)<=2:
+        return rpc('prism',args=[op,*args])
+    raise ValueError('Unsupported canvas action.')
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):
+        pass
+
+    def reply(self,status,data):
+        self.send_response(status)
+        self.send_header('Content-Type','text/html; charset=utf-8' if data is html else 'application/json')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(data)))
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Content-Security-Policy',
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path=='/' and self.headers.get('Host')==authority:
+            self.reply(200,html)
+        else:
+            self.reply(404,b'{}')
+
+    def do_POST(self):
+        if (self.path!='/api' or self.headers.get('Host')!=authority or
+                self.headers.get('Origin')!='http://'+authority or
+                not secrets.compare_digest(self.headers.get('X-Stellar','').encode(),token.encode())):
+            return self.reply(403,b'{}')
+        try:
+            self.connection.settimeout(10)
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=65536:
+                raise ValueError('Invalid request size.')
+            body=json.loads(self.rfile.read(length))
+            if not isinstance(body,dict):
+                raise ValueError('Expected an object.')
+            reply=dispatch(body)
+        except (OSError,ValueError,subprocess.SubprocessError) as e:
+            reply=dict(ok=False,error=str(e))
+        self.reply(200,json.dumps(reply).encode())
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(prog='stellar canvas')
+    parser.add_argument('binary',help=argparse.SUPPRESS)
+    parser.add_argument('page',help=argparse.SUPPRESS)
+    parser.add_argument('--no-open',action='store_true',help='print the private URL without launching a browser')
+    options=parser.parse_args()
+    initial=prism('connect')
+    if not initial.get('ok') or not initial.get('ticket'):
+        raise SystemExit('Canvas needs a Prism-capable daemon. Use stellar --clean canvas to try a separate workspace.')
+    endpoint=initial['socket']
+    layout_path=Path(initial['path']).with_name('canvas.json') if initial.get('path') else None
+    token=secrets.token_urlsafe(32)
+    html=Path(options.page).read_bytes()
+    with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+        authority='127.0.0.1:'+str(server.server_port)
+        url='http://'+authority+'/#'+token
+        print(url,flush=True)
+        print('Private workspace URL. Keep it secret. Ctrl+C closes Canvas and leaves your sessions running.',flush=True)
+        if not options.no_open:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

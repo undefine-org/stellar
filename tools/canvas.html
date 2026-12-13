@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism · Stellar</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0d15;--panel:#141925;--ink:#f6f4ed;--hint:#b1bace;--line:#ffffff1c;--accent:#ffc78b;--blue:#a3c9ff;--mint:#93e4ca}
+:root.light{color-scheme:light;--bg:#eeeff2;--panel:white;--ink:#1a2032;--hint:#505b72;--line:#1f22352b;--accent:#964511;--blue:#2d558f;--mint:#12684e}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;accent-color:var(--accent)}
+button{padding:7px 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);cursor:pointer;text-align:left}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{background:#ffcb92;color:#24180e;font-weight:650}
+header,.row,.grip,nav,.spread{display:flex;align-items:center;gap:8px}
+header,.spread,.grip{justify-content:space-between}
+header{height:65px;padding:0 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+header b{font-size:20px;letter-spacing:-.6px}
+.logo{font-size:23px;color:var(--accent)}
+#folder{border-left:1px solid var(--line);margin-left:8px;padding-left:15px;max-width:27vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+header button{white-space:nowrap}
+nav{flex-wrap:wrap;margin:10px 0}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(350px,29vw,470px);height:calc(100dvh - 65px)}
+#surface{position:relative;overflow:hidden;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:21px 21px;touch-action:none;cursor:grab}
+#world{transform-origin:0 0;position:absolute;inset:0;pointer-events:none}
+article{position:absolute;min-width:280px;min-height:180px;max-width:1200px;max-height:1200px;resize:both;overflow:hidden;display:flex;flex-direction:column;cursor:auto;pointer-events:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 12px 40px #0001}
+article:focus-within{border-color:var(--blue)}
+.grip{border-bottom:1px solid var(--line);padding:14px 16px;cursor:move;user-select:none;touch-action:none;font-weight:600}
+.grip:before{content:'⠿';color:var(--hint);font-size:17px}
+.grip span{flex:1}
+.grip small{font-weight:400}
+.list{overflow:auto;padding:8px;flex:1;touch-action:pan-y}
+.list button,.item{width:100%;border:0;border-radius:10px;padding:11px;display:block;overflow-wrap:anywhere}
+.list button:hover,.list button.selected,.item{background:var(--line)}
+.list .spread{gap:12px;align-items:start}
+.list button b{display:block;min-width:0;font-weight:530}
+.list button small{text-transform:capitalize;white-space:nowrap}
+.list button span{display:block;color:var(--hint);font-size:12px;margin-top:4px}
+.list button small.hot{color:var(--accent)}
+.list button small.ready{color:var(--mint)}
+small,.sub,p{color:var(--hint)}
+.sub,small{font-size:12px}
+h2,h3,p{margin:0}h2{font-size:27px;letter-spacing:-.8px}
+h3{font-size:15px}p{margin:8px 0 14px;overflow-wrap:anywhere}
+.empty{padding:10px}
+aside{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:22px;touch-action:pan-y}
+section{padding:18px 0;border-top:1px solid var(--line)}
+#prompt,textarea,select,input{background:var(--bg);border:1px solid var(--line);border-radius:11px;width:100%;padding:10px}
+#prompt{display:block;resize:vertical;min-height:76px}
+.chips button{font-size:12px;padding:6px 9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+label{font-size:12px;color:var(--hint)}select,input{display:block;margin-top:4px;font-size:14px;color:var(--ink)}
+#tools{position:absolute;bottom:16px;left:16px;z-index:2;border:1px solid var(--line);padding:6px;border-radius:16px;background:var(--panel);box-shadow:0 5px 12px #0001}
+#tools button{border:0;padding:6px 10px}
+#toast{position:fixed;left:18px;bottom:80px;max-width:min(85vw,500px);border:1px solid var(--accent);background:var(--panel);border-radius:10px;padding:12px 18px;z-index:10}
+#live,#attention{overflow-wrap:anywhere}
+#attention{padding:12px 0}
+#candidate{background:var(--bg);border:1px solid var(--accent);padding:15px;border-radius:14px;margin:12px 0}
+#delta{margin:8px 0;color:var(--mint);white-space:pre-wrap}
+pre,code{font:13px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--blue);margin:10px 0}
+pre{background:var(--bg);padding:14px;border-radius:12px;overflow:auto;max-height:46vh}
+dialog{width:min(730px,94%);padding:22px;border:1px solid var(--line);background:var(--panel);border-radius:20px;color:var(--ink);max-height:90dvh}
+dialog::backdrop{background:#03050bbd}
+#connection{color:var(--mint)}
+#historyHelp{margin-top:16px}
+#message{white-space:pre-wrap;color:var(--accent)}
+#mobile{display:none}
+@media(max-width:850px){
+ header{padding:0 10px;height:58px}header b{font-size:17px}#folder,#connection,#refresh{display:none}
+ header button{font-size:12px;padding:7px}
+ main{display:block;height:calc(100dvh - 58px)}
+ aside,#surface{height:100%}aside{padding:18px;border:none}
+ #mobile{display:block}main:not(.map) #surface,main.map aside{display:none}
+ #tools{left:4px;bottom:8px;gap:1px;font-size:12px}
+ #tools button{padding:6px}
+}
+</style>
+<header>
+<div class="row"><b><span class="logo">✦</span> Stellar</b><span id="folder"></span></div>
+<div class="row"><small id="connection">Connecting…</small><button id="refresh">Refresh</button><button id="mobile">Canvas</button><button id="new">+ Shell</button><button class="primary" id="review">Review changes</button></div>
+</header>
+<main>
+<div id="surface" aria-label="Workspace canvas">
+<div id="world">
+<article id="sessions"><div class="grip" tabindex="0"><span>Sessions</span><small></small></div><div class="list"></div></article>
+<article id="jobs"><div class="grip" tabindex="0"><span>Scheduled jobs</span><small></small></div><div class="list"></div></article>
+<article id="runs"><div class="grip" tabindex="0"><span>Run reports</span><small></small></div><div class="list"></div></article>
+<article id="timeline"><div class="grip" tabindex="0"><span>Workspace history</span><small></small></div><div class="list"></div></article>
+</div>
+<div class="row" id="tools"><button id="minus" aria-label="Zoom out">−</button><button id="scale">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="arrange">Arrange</button><button id="keep">Save layout</button><button id="keys">?</button></div>
+</div>
+<aside>
+<div class="spread"><h2><span class="logo">✦</span> Prism</h2><small id="mode">On this device</small></div>
+<div id="attention" aria-live="polite"></div>
+<textarea id="prompt" aria-label="Ask Prism" placeholder="What needs me? Try a light theme with urgent sessions first…"></textarea>
+<nav><button id="ask" class="primary">Ask Prism ↵</button><button id="model" hidden>Ask model…</button></nav>
+<nav class="chips"><button data-prompt="What needs me?">Catch me up</button><button data-prompt="focus mode">Focus mode</button><button data-prompt="projects by name">A–Z projects</button><button data-prompt="show history">History</button></nav>
+<p id="message" role="status"></p>
+<div id="candidate" hidden>
+<h3>Preview · nothing applied</h3><div id="delta"></div>
+<code id="source"></code>
+<nav><button id="apply" class="primary">Try live</button><button id="discard">Discard</button></nav>
+</div>
+<section>
+<div class="spread"><h3>Live workspace</h3><small id="revision"></small></div>
+<div class="grid">
+<label>Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+<label>Sidebar columns<input id="rail" placeholder="auto" maxlength="4"></label>
+<label>Projects<select id="projects"><option value="name">A–Z</option><option value="created">Newest first</option><option value="urgency">Urgent first</option></select></label>
+<label>Sessions<select id="order"><option value="created">Newest first</option><option value="opened">Oldest first</option><option value="urgency">Urgent first</option></select></label>
+</div>
+<nav><button id="preview">Preview changes</button><button id="undo">Undo</button><button id="save">Keep on startup</button></nav>
+<p id="live" class="sub"></p>
+</section>
+<section>
+<div class="spread"><h3>Enchant REPL</h3><button id="docs">Docs</button></div>
+<p class="sub">Use this form in Stellar with Ctrl+g then : to reproduce the live settings.</p>
+<code id="form"></code>
+<nav><button id="copy">Copy form</button><button id="time">Time travel</button></nav>
+</section>
+</aside>
+</main>
+<dialog><div class="spread"><h2 id="title"></h2><button id="close">Close</button></div><div id="body"></div><nav id="actions"></nav></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s))
+const panel=$('dialog'),surface=$('#surface'),world=$('#world')
+const token=location.hash.slice(1)
+history.replaceState(null,'',location.pathname)
+let state,polling=false,editing=false,layout,drag,z=1,zoom=1,x=0,y=0,toastTimer
+const cards=all('article')
+function el(tag,text,cls){
+ const node=document.createElement(tag)
+ node.textContent=text??''
+ if(cls)node.className=cls
+ return node
+}
+function notify(text){
+ clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').hidden=false
+ toastTimer=setTimeout(()=>$('#toast').hidden=true,4800)
+}
+async function rpc(op,args=[],extra={}){
+ const reply=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Stellar':token},body:JSON.stringify({op,args,...extra})})
+ if(!reply.ok)throw Error('This private link has expired. Reopen the URL printed by stellar canvas.')
+ const result=await reply.json()
+ if(!result.ok)throw Error(result.error||'Request failed. Check your Stellar daemon.')
+ return result
+}
+function handle(fn){
+ return async(...args)=>{try{await fn(...args)}catch(e){notify(e.message);$('#message').textContent=e.message}}
+}
+function bind(id,fn){$('#'+id).onclick=handle(fn)}
+function button(label,fn,cls){
+ const b=el('button',label,cls);b.onclick=handle(fn);return b
+}
+function openDialog(title,...content){
+ $('#title').textContent=title
+ $('#body').replaceChildren(...content)
+ $('#actions').replaceChildren()
+ if(!panel.open)panel.showModal()
+}
+function action(label,fn){$('#actions').append(button(label,fn))}
+bind('close',()=>panel.close())
+function mobile(){return matchMedia('(max-width:850px)').matches}
+function place(){
+ world.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')'
+ $('#scale').textContent=Math.round(zoom*100)+'%'
+}
+function dimensions(){
+ return Object.fromEntries(cards.map(c=>[c.id,[c.offsetLeft,c.offsetTop,c.offsetWidth,c.offsetHeight]]))
+}
+function position(c,[a,b,w,h]){
+ Object.assign(c.style,{left:a+'px',top:b+'px',width:w+'px',height:h+'px'})
+}
+function arrange(){
+ const w=Math.max(310,Math.floor((surface.clientWidth-62)/2))
+ const h=Math.max(245,Math.floor((surface.clientHeight-118)/2))
+ cards.forEach((c,i)=>position(c,[20+i%2*(w+18),20+Math.floor(i/2)*(h+18),w,h]))
+ x=y=0;zoom=1;place()
+}
+function fit(){
+ const boxes=Object.values(dimensions())
+ const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]))
+ const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top
+ zoom=Math.min(1.25,(surface.clientWidth-32)/w,(surface.clientHeight-90)/h)
+ x=16-left*zoom;y=16-top*zoom;place()
+}
+function scale(next,a=surface.clientWidth/2,b=surface.clientHeight/2){
+ next=Math.min(2,Math.max(.2,next))
+ x=a-(a-x)*next/zoom;y=b-(b-y)*next/zoom;zoom=next;place()
+}
+function move(card,a,b){
+ const bound=n=>Math.min(5000,Math.max(0,Math.round(n)))
+ card.style.left=bound(a)+'px';card.style.top=bound(b)+'px'
+}
+surface.onpointerdown=e=>{
+ const card=e.target.closest('article')
+ if(card)card.style.zIndex=++z
+ if(e.button!==0||(!e.target.closest('.grip')&&e.target!==surface))return
+ drag={card,a:card?card.offsetLeft:x,b:card?card.offsetTop:y,startX:e.clientX,startY:e.clientY}
+ surface.setPointerCapture(e.pointerId)
+}
+surface.onpointermove=e=>{
+ if(!drag)return
+ const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY
+ if(drag.card)move(drag.card,drag.a+dx/zoom,drag.b+dy/zoom)
+ else{x=drag.a+dx;y=drag.b+dy;place()}
+}
+surface.onlostpointercapture=()=>drag=null
+surface.onwheel=e=>{
+ if(e.target.closest('#tools')||e.target.closest('.list')&&!e.ctrlKey)return
+ e.preventDefault()
+ const box=surface.getBoundingClientRect()
+ scale(zoom*Math.exp(-e.deltaY*.002),e.clientX-box.left,e.clientY-box.top)
+}
+for(const grip of all('.grip'))grip.onkeydown=e=>{
+ if(!e.key.startsWith('Arrow'))return
+ e.preventDefault()
+ const c=grip.parentNode,n=e.shiftKey?50:10
+ move(c,c.offsetLeft+n*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),c.offsetTop+n*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
+}
+bind('plus',()=>scale(zoom*1.2));bind('minus',()=>scale(zoom/1.2));bind('scale',()=>scale(1))
+bind('fit',fit);bind('arrange',arrange)
+bind('keep',async()=>{
+ layout=(await rpc('layout',[],{value:dimensions(),revision:layout.revision})).layout
+ notify('Panel sizes and positions saved.')
+})
+bind('mobile',()=>{
+ const map=$('main').classList.toggle('map')
+ $('#mobile').textContent=map?'Prism':'Canvas'
+ if(map)fit()
+})
+bind('keys',()=>openDialog('Move around',el('p','Drag a title or focus it and use the arrow keys. Drag a lower corner to resize. Drag empty space to pan and scroll to zoom.'),el('p','F fits every panel. / focuses Prism. R refreshes. Save layout keeps panel positions only.')))
+document.onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||panel.open||e.target.matches('input,textarea,select'))return
+ if(e.key==='/'){e.preventDefault();$('#prompt').focus()}
+ if(e.key==='f')fit()
+ if(e.key==='r')$('#refresh').click()
+}
+const names={theme:'Theme',rail:'Sidebar',projects:'Projects',sessions:'Sessions'}
+function changes(from,to){
+ return Object.keys(names).filter(k=>from[k]!==to[k]).map(k=>names[k]+'   '+from[k]+' → '+to[k]).join('\n')||'Already live'
+}
+function list(id,rows,empty,render){
+ const card=$('#'+id),box=card.querySelector('.list'),key=JSON.stringify(rows)
+ if(box.dataset.key===key)return
+ box.dataset.key=key
+ card.querySelector('small').textContent=rows.length
+ box.replaceChildren(...(rows.length?rows.map(render):[el('p',empty,'empty')]))
+}
+function item(title,status,subtitle,click){
+ const b=button('',click),head=el('div','','spread')
+ const tone=/blocked|stuck|failed|review|uncertain/i.test(status)?'hot':/done|live|applied|saved/i.test(status)?'ready':''
+ head.append(el('b',title),el('small',status,tone))
+ b.append(head)
+ if(subtitle)b.append(el('span',subtitle))
+ return b
+}
+async function session(tab){
+ const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',[tab.id])).content
+ openDialog(tab.name,el('p',[tab.project,tab.state].filter(Boolean).join(' · ')),el('pre',text||'No output yet.'))
+ action('Focus in terminal',async()=>{await rpc('focus',[tab.id]);panel.close();await refresh()})
+ action('Refresh output',()=>session(tab))
+ if(state.model&&tab.state!=='work')action('Ask about output…',()=>modelDialog('Explain the likely problem and how to verify the next step.\n\n'+text.slice(-4000)))
+}
+async function report(run){
+ const data=await rpc('inspect',[run.id])
+ openDialog(run.title||run.job,el('p',run.id+' · '+data.state),
+   el('pre',data.report||'No report yet.'),el('h3','Events'),
+   el('pre',data.events.map(e=>[e.a,e.v,e.reason].filter(Boolean).join(' ')).join('\n')))
+ if(state.model)action('Summarize…',()=>modelDialog('Summarize this report and list decisions for me.\n'+(data.report||'').slice(0,4000)))
+}
+function describeJob(row){
+ openDialog(row.title||row.id,el('p',row.agent+' · '+row.state),
+   el('pre','Running  '+row.live+' / '+row.limit+'\nAccess   '+((row.allow||row.allowed||[]).join(', ')||'No GitHub writes')+'\n\nManage with stellar settings'))
+ for(const run of state.runs.filter(r=>r.job===row.id))action(run.state+' · '+run.id,()=>report(run))
+}
+function paint(board){
+ const previous=state
+ state=board
+ const live=board.live,pending=board.pending
+ document.documentElement.classList.toggle('light',live.theme==='light')
+ $('#connection').textContent='● Connected'
+ $('#folder').textContent=board.folder
+ $('#model').hidden=!board.model
+ $('#attention').textContent=board.attention.summary
+ $('#revision').textContent='Revision '+board.tx
+ $('#undo').disabled=!board.undo||!!pending
+ $('#save').disabled=!!pending||!board.path||!!board.warning||changes(live,board.saved||{})==='Already live'
+ $('#live').textContent=board.warning||(!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Keep on startup writes a separate Prism file.')
+ $('#form').textContent=board.history.find(e=>!['preview','save'].includes(e.kind))?.code||''
+ if(!editing||previous?.ticket!==board.ticket){
+  $('#theme').value=live.theme;$('#rail').value=live.rail
+  $('#projects').value=live.projects;$('#order').value=live.sessions
+  editing=false
+ }
+ $('#candidate').hidden=!pending
+ if(pending){
+  $('#delta').textContent=changes(live,pending.values)
+  $('#source').textContent=pending.code
+  $('#apply').disabled=changes(live,pending.values)==='Already live'
+ }
+ list('sessions',board.tabs,'Create a shell or review a project.',t=>{
+  const row=item(t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t))
+  row.classList.toggle('selected',board.active===t.id)
+  return row
+ })
+ list('jobs',board.jobs||[],'No agenda. Run stellar init-config, then add jobs in your init file.',j=>item(j.title||j.id,j.state,j.live+' running · limit '+j.limit,()=>describeJob(j)))
+ list('runs',board.runs,'Completed checks and agent reports will appear here.',r=>item(r.title||r.job,r.state,r.job+' · '+r.id,()=>report(r)))
+ list('timeline',board.history,'No edits yet.',e=>item('#'+e.tx+' · '+e.kind,new Date(e.at).toLocaleTimeString(),e.values.theme+' · rail '+e.values.rail+' · '+e.values.sessions,()=>timeTravel(e)))
+}
+let generation=0
+async function refresh(){
+ const id=++generation
+ try{
+  const result=await rpc('board')
+  if(id===generation)paint(result)
+ }catch(e){$('#connection').textContent='Disconnected';throw e}
+}
+async function mutate(op,args,notice){
+ generation++
+ const result=await rpc(op,args)
+ editing=false
+ await refresh()
+ $('#message').textContent=notice||''
+ if(result.ticket!==state.ticket)notify('Another edit arrived. Review the latest settings.')
+}
+bind('refresh',refresh)
+bind('new',async()=>{await rpc('shell');await refresh();notify('Shell opened in '+state.folder)})
+async function review(){
+ const plan=await rpc('plan')
+ openDialog('Review your changes',el('p','Open three terminal sessions in '+plan.cwd+'. The checks inspect Git status, tracked changes and whitespace. They leave your files alone.'),el('pre',plan.plan.map(p=>p.cmd).join('\n\n')))
+ action('Open three checks',async()=>{
+  $('#actions').replaceChildren()
+  await rpc('review',['run']);panel.close();await refresh()
+  notify('Checks opened. Select a session to inspect its output.')
+ })
+}
+bind('review',review)
+async function ask(){
+ const query=$('#prompt').value.trim()
+ if(!query)return
+ const q=query.toLowerCase()
+ if(/what needs|catch me up|blocker|what failed/.test(q)){
+  await refresh()
+  const a=state.attention
+  const tab=state.tabs.find(t=>t.id===a.tab),run=state.runs.find(r=>r.id===a.run)
+  if(tab)await session(tab)
+  else if(run)await report(run)
+  else $('#message').textContent=a.summary
+ }else if(/^(review|check)( my)? (changes|diff|code)/.test(q))await review()
+ else if(/^(show )?(history|time travel)$/.test(q))await timeTravel(state.history[0])
+ else if(/^doc /.test(q))await docs(query.slice(4))
+ else if(q==='help')$('#message').textContent='Try “review my changes”, “what needs me?”, “urgent sessions first”, “rail 30”, or “doc stellar.core/tune!”.'
+ else await mutate('ask',[query,state.ticket])
+}
+bind('ask',ask)
+$('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#ask').click()}}
+all('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#ask').click()})
+all('.grid select,.grid input').forEach(input=>input.oninput=()=>editing=true)
+bind('preview',async()=>{
+ const rail=$('#rail').value.trim()||'auto'
+ await mutate('set',[JSON.stringify({theme:$('#theme').value,rail:rail==='auto'?rail:Number(rail),projects:$('#projects').value,sessions:$('#order').value}),state.ticket])
+})
+for(const [op,notice] of Object.entries({apply:'Live now. Undo is available.',undo:'Restored the previous settings.',discard:'Preview discarded.'})){
+ bind(op,()=>mutate(op,[state.ticket],notice))
+}
+bind('save',()=>{
+ const ticket=state.ticket
+ openDialog('Keep these settings?',el('p','Only the four display settings are written. Your init and permissions stay untouched.'),el('pre',$('#form').textContent+'\n\n'+state.path))
+ action('Save preferences',async()=>{await mutate('save',[ticket],'Saved for future sessions.');panel.close()})
+})
+async function docs(symbol='stellar.core/tune!'){
+ const r=await rpc('doc',[symbol])
+ openDialog(symbol,el('pre',r.doc.doc||'No docstring found in the running REPL.'))
+}
+bind('docs',()=>docs())
+bind('copy',async()=>{await navigator.clipboard.writeText($('#form').textContent);notify('Copied the live Enchant form.')})
+async function timeTravel(entry){
+ const ticket=state.ticket
+ const tx=el('input'),at=el('input'),out=el('pre')
+ tx.value=entry.tx;at.value=entry.at
+ const show=async()=>{
+  const query=await rpc('at',[tx.value,at.value])
+  out.textContent=JSON.stringify(query.world,null,2)
+ }
+ openDialog('Time travel',el('p','Inspect what was known at a revision and running at a given time. Only Restore changes the live workspace.'),el('h3','Known through revision'),tx,el('h3','Effective at Unix milliseconds'),at,out)
+ action('Inspect',show)
+ action('Restore live state of #'+entry.tx,async()=>{
+  await mutate('restore',[String(entry.tx),ticket],'Restored as a new revision.')
+  panel.close()
+ })
+ await show()
+}
+bind('time',()=>timeTravel(state.history[0]))
+function modelDialog(text){
+ const field=el('textarea');field.rows=8;field.value=text
+ openDialog('Ask your configured model',el('p','Review the text below before sending. Advice sends only this text. A display proposal also includes the four live settings. No reply runs as code.'),field)
+ async function send(op){
+  $('#actions').replaceChildren()
+  const progress=el('p','Asking your model…');$('#body').append(progress)
+  try{
+   if(op==='model'){await mutate('model',[field.value]);panel.close()}
+   else{const result=await rpc('advise',[field.value]);progress.replaceWith(el('pre',result.answer))}
+  }catch(e){progress.textContent=e.message}
+ }
+ action('Ask for advice',()=>send('advise'))
+ action('Propose display changes',()=>send('model'))
+}
+bind('model',()=>modelDialog($('#prompt').value))
+handle(async()=>{
+ await refresh()
+ layout=(await rpc('layout')).layout
+ $('#keep').disabled=!layout.revision
+ if(layout.value)cards.forEach(c=>position(c,layout.value[c.id]))
+ else arrange()
+ setInterval(async()=>{
+  if(!document.hidden&&!polling&&!drag&&!panel.open){
+   polling=true
+   try{await refresh()}catch{ $('#connection').textContent='Disconnected' }
+   finally{polling=false}
+  }
+ },4000)
+})()
+</script>
+</html>

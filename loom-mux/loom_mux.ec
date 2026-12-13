@@ -7480,10 +7480,12 @@ mv -f \"$file.tmp\" \"$file\""
       (= op "prism")
       (let [args (get msg "args")
             reply (if (= "board" (first args))
-                    (assoc (prism-command! ["show"]) :tabs (tabs-summary)
-                           :active (:active-tab @*state*)
-                           :jobs (:jobs (stellar.core.jobs/job-command ["settings"]))
-                           :runs (vec (take 30 (:runs (stellar.core.jobs/job-command ["runs"])))))
+                    (let [tabs (tabs-summary)
+                          runs (vec (take 30 (:runs (stellar.core.jobs/job-command ["runs"]))))]
+                      (assoc (prism-command! ["show"]) :tabs tabs
+                             :active (:active-tab @*state*) :attention (harness/attention tabs runs)
+                             :jobs (:jobs (stellar.core.jobs/job-command ["settings"]))
+                             :runs runs))
                     (prism-command! args))]
         (send-json-line! fd reply)
         :done)
@@ -10580,16 +10582,25 @@ never reopened twice; tabs you closed yourself are never in the record.")
 
 (defn prism-cli [session args]
   (let [call (fn [argv] (rpc-call! session {:op "prism" :args argv}))
-        cmd (first args)]
+        cmd (first args)
+        prompt (join " " (rest args))]
     (try
-      (if (= cmd "model")
+      (case cmd
+        "review"
+        (let [cwd (ec.sys/cwd)]
+          (if (= ["review" "run"] (vec args))
+            (let [[_ rc] (ec.sys/cmd "git" ["rev-parse" "--verify" "HEAD"])]
+              (when-not (= 0 rc) (throw "Open a Git checkout with at least one commit."))
+              (let [opened (mapv #(rpc-call! session (harness/review-session % cwd)) harness/review-plan)]
+                {:ok (every? #(get % "ok") opened) :sessions opened}))
+            {:ok true :cwd cwd :plan harness/review-plan}))
+        "advise"
+        (let [result (harness/advise! prompt)]
+          (if (:ok result) {:ok true :answer (:ok result)} {:ok false :error "Model unavailable. Check STELLAR_MODEL_URL."}))
+        "model"
         (let [snapshot (call ["show"])
               _ (when-not (get snapshot "ok") (throw (get snapshot "error")))
-              result (harness/ask-json!
-                       (str "Suggest a display change for Stellar. Reply with a JSON object containing ONLY changed keys. "
-                            "Allowed: theme dark/light, rail integer 18 through 80 or auto, projects created/name/urgency, "
-                            "sessions created/opened/urgency. No tools, code or prose. For unrelated requests return {}. Current settings: "
-                            (ec.data.codec.json/encode (get snapshot "live")) "\nRequest: " (join " " (rest args))))]
+              result (harness/propose-display! prompt (get snapshot "live"))]
           (when-not (:ok result) (throw "Model unavailable or returned invalid JSON. Try stellar prism ask instead."))
           (call ["set" (ec.data.codec.json/encode (:ok result)) (get snapshot "ticket")]))
         (call args))
@@ -10682,7 +10693,7 @@ never reopened twice; tabs you closed yourself are never in the record.")
       (= cmd "status")     (println (ec.data.codec.json/encode (rpc-call! session {:op "status"})))
       (and (= cmd "prism") (= (first args) "connect"))
       (do (ec.unix/close (ensure-daemon! session theme))
-          (println (ec.data.codec.json/encode (prism-cli session ["show"]))))
+          (println (ec.data.codec.json/encode (assoc (prism-cli session ["show"]) "socket" (socket-path-for session)))))
       (= cmd "prism") (let [result (prism-cli session args)]
                           (println (ec.data.codec.json/encode result))
                           (when (= false (get result "ok" (:ok result))) (ec.sys/exit 1)))
