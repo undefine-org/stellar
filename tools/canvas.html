@@ -73,7 +73,7 @@ dialog::backdrop{background:#03050bbd}
 #message{white-space:pre-wrap;color:var(--accent)}
 
 @media(max-width:850px){
- header{padding:0 10px;height:58px}header b{font-size:17px}#folder,#connection,#refresh{display:none}
+ header{padding:0 10px;height:58px}header b{font-size:17px}#folder,#connection{display:none}
  header button{font-size:12px;padding:7px}
  main{display:block;height:calc(100dvh - 58px)}
  aside,#surface{height:100%}aside{padding:18px;border:none}
@@ -162,6 +162,8 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
  #toggle,#search{min-width:44px;text-align:center}
 
 }
+#offline{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:12;color:var(--accent);max-width:95vw;width:max-content}
+@media(max-width:850px){#refresh{min-width:44px;text-align:center}}
 </style>
 <header>
 <div class="row"><button id="toggle" aria-label="Sessions sidebar" aria-controls="sidebar">☰</button><b><span class="logo">✦</span> Stellar</b><span id="folder"></span></div>
@@ -170,6 +172,7 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 </nav>
 <div class="row"><small id="connection">Connecting…</small><button id="refresh" aria-label="Refresh">↻</button><button id="search">Find <small>Ctrl K</small></button></div>
 </header>
+<button id="offline" role="alert" hidden>Disconnected · Showing old data. Retry</button>
 <main>
 <div id="sidebar">
 <div class="spread"><h3>Sessions</h3><button id="new">+ Shell</button></div>
@@ -402,13 +405,20 @@ function sessionRows(){
  if(state.live.sessions==='urgency')rows.sort((a,b)=>Number(needs(b.state))-Number(needs(a.state)))
  return rows
 }
+const folded=new Set()
+function retainFocus(box,fallback){
+ const active=document.activeElement
+ if(!box.contains(active))return ()=>{}
+ const key=active.dataset.key
+ return ()=>{(all('#'+box.id+' [data-key]').find(b=>b.dataset.key===key)||fallback).focus({preventScroll:true})}
+}
 function drawSidebar(){
  if(!state)return
  const box=$('#railRows'),q=$('#railFilter').value
  const key=JSON.stringify([state.tabs,state.active,state.live,q])
  if(box.dataset.key===key)return
  box.dataset.key=key
- const folded=new Set(all('#railRows details:not([open])').map(d=>d.dataset.project))
+ const restore=retainFocus(box,$('#railFilter'))
  const groups=new Map()
  for(const t of sessionRows()){
   if(!matches(q,t.name,t.project,t.state,t.summary))continue
@@ -424,15 +434,20 @@ function drawSidebar(){
   const group=el('details')
   group.dataset.project=project
   group.open=!!q||!folded.has(project)
-  group.append(el('summary',project+' · '+tabs.length))
+  group.ontoggle=()=>{if(group.isConnected&&!q)group.open?folded.delete(project):folded.add(project)}
+  const label=el('summary',project+' · '+tabs.length)
+  label.dataset.key='project:'+project
+  group.append(label)
   for(const t of tabs){
    const row=item(t.name,t.state,'',()=>session(t))
+   row.dataset.key=t.id
    row.title=t.name
    row.classList.toggle('selected',state.active===t.id)
    group.append(row)
   }
   box.append(group)
  }
+ restore()
  if(!groups.size)box.append(el('p',q?'No matching sessions.':'Open a shell or run checks to start.','empty'))
 }
 $('#railFilter').oninput=drawSidebar
@@ -459,24 +474,29 @@ function drawTasks(){
  const key=JSON.stringify([q,taskFilter,outcomes,queueError,state.tabs,state.jobs,state.runs,state.live])
  if(key===box.dataset.key)return
  box.dataset.key=key
+ const restore=retainFocus(box,$('#query'))
  const groups=[
-  ['Sessions',sessionRows().map(t=>[t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t)])],
-  ['Outcomes',outcomes.map(r=>[r.goal,activity[r.state]||r.state,r.project+' · '+r.done+' of '+r.total+' checks',()=>showOutcome(r.id),r.state])],
-  ['Jobs',(state.jobs||[]).map(j=>[j.title||j.id,j.state,j.id+' · '+j.live+' running · limit '+j.limit,()=>describeJob(j)])],
-  ['Reports',state.runs.map(r=>[r.title||r.job,r.state,r.job+' · '+r.worker,()=>report(r)])]
+  ['Sessions',sessionRows().map(t=>[t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t),null,t.id])],
+  ['Outcomes',outcomes.map(r=>[r.goal,activity[r.state]||r.state,r.project+' · '+r.done+' of '+r.total+' checks',()=>showOutcome(r.id),r.state,r.id])],
+  ['Jobs',(state.jobs||[]).map(j=>[j.title||j.id,j.state,j.id+' · '+j.live+' running · limit '+j.limit,()=>describeJob(j),null,j.id])],
+  ['Reports',state.runs.map(r=>[r.title||r.job,r.state,r.job+' · '+r.worker,()=>report(r),null,r.id])]
  ]
  const filters=['All','Needs attention',...groups.map(([name])=>name)]
- $('#filters').replaceChildren(...filters.map(label=>{
+ if($('#filters').dataset.current!==taskFilter)$('#filters').replaceChildren(...filters.map(label=>{
   const b=button(label,()=>{taskFilter=label;drawTasks();$('#filters [aria-pressed=true]').focus()})
   b.setAttribute('aria-pressed',String(taskFilter===label))
   return b
  }))
+ $('#filters').dataset.current=taskFilter
  box.replaceChildren()
  for(const [name,rows] of groups){
   if(!['All','Needs attention',name].includes(taskFilter))continue
   const found=rows.filter(([title,status,sub,,raw])=>(taskFilter!=='Needs attention'||needs(raw||status))&&matches(q,title,status,sub,raw))
-  if(found.length)box.append(el('h3',name+' · '+found.length),...found.map(row=>item(...row)))
+  if(found.length)box.append(el('h3',name+' · '+found.length),...found.map(row=>{
+   const b=item(...row);b.dataset.key=name+':'+row[5];return b
+  }))
  }
+ restore()
  if(queueError&&['All','Outcomes','Needs attention'].includes(taskFilter))box.append(el('p',queueError),button('Retry',loadQueue))
  if(!box.childElementCount)box.append(el('p',q?'No matches. Try a shorter search.':taskFilter==='Needs attention'?'Nothing needs attention.':taskFilter==='All'?'Open a shell to start work.':'No '+taskFilter.toLowerCase()+' yet.'))
 }
@@ -562,10 +582,11 @@ function evidence(title,text){
 }
 bind('viewPin',()=>openDialog(pin.title+' · snapshot',el('pre',pin.text)))
 bind('clearPin',()=>{pin=null;$('#pinned').hidden=true})
+const target=tab=>[tab.id,tab.name,tab.instance]
 async function session(tab){
- const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',[tab.id])).content
+ const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',target(tab))).content
  openDialog(tab.name,el('p',[tab.project,tab.state].filter(Boolean).join(' · ')),el('pre',text||'No output yet.'))
- action('Focus in terminal',async()=>{await rpc('focus',[tab.id]);panel.close();await refresh()})
+ action('Focus in terminal',async()=>{await rpc('focus',target(tab));panel.close();await refresh()})
  action('Refresh output',()=>session(tab))
  if(tab.state!=='work'&&!tab.managed){
   action('Rename',()=>{
@@ -573,7 +594,7 @@ async function session(tab){
    input.value=tab.name;input.maxLength=80;input.setAttribute('aria-label','Session name')
    openDialog('Rename session',input)
    action('Save name',async()=>{
-    await rpc('rename',[tab.id,tab.name,input.value.trim()])
+    await rpc('rename',[...target(tab),input.value.trim()])
     panel.close();await refresh()
    })
    input.onkeydown=e=>{if(e.key==='Enter')$('#actions button').click()}
@@ -584,7 +605,7 @@ async function session(tab){
    openDialog('End '+tab.name+'?',el('p','All terminals in this session will close. Running work may stop and unsaved changes may be lost.'))
    action('Cancel',()=>session(tab))
    action('End session',async()=>{
-    await rpc('close-session',[tab.id,tab.name])
+    await rpc('close-session',target(tab))
     panel.close();await refresh();notify('Session ended.')
    })
    $('#actions button:last-child').className='danger'
@@ -609,12 +630,14 @@ function describeJob(row){
 }
 function paint(board){
  const previous=state
+ board.tabs.forEach(t=>t.instance=board.instance)
  state=board
  $('main').style.setProperty('--side',Number.isFinite(board.live.rail)?Math.max(210,Math.min(360,board.live.rail*8))+'px':'260px')
  drawSidebar()
  if(page==='manager')drawTasks()
  const live=board.live,pending=board.pending
  document.documentElement.classList.toggle('light',live.theme==='light')
+ $('#offline').hidden=true
  $('#connection').textContent='● Connected'
  $('#folder').textContent=board.folder
  $('#model').hidden=!board.model
@@ -657,8 +680,19 @@ async function refresh(){
  const id=++generation
  try{
   const result=await rpc('board')
-  if(id===generation){paint(result);if(['home','manager'].includes(page))loadQueue()}
- }catch(e){$('#connection').textContent='Disconnected';throw e}
+  if(id!==generation)return
+  paint(result)
+  if(['home','manager'].includes(page))loadQueue()
+  if(!layout){
+   layout=(await rpc('layout')).layout
+   $('#keep').disabled=!layout.revision
+   if(page==='surface')navigate(page)
+  }
+ }catch(e){
+  if(id!==generation)return
+  $('#connection').textContent='Disconnected';$('#offline').hidden=false
+  throw e
+ }
 }
 async function mutate(op,args,notice){
  generation++
@@ -687,9 +721,9 @@ function findWork(initial=''){
  input.value=initial
  const rows=[
   ...outcomes.map(r=>['Outcome',r.goal,r.state,r.project,()=>showOutcome(r.id)]),
-  ...state.tabs.map(t=>['Session',t.name,t.state,t.project,()=>session(t)]),
-  ...(state.jobs||[]).map(j=>['Job',j.title||j.id,j.state,j.id,()=>describeJob(j)]),
-  ...state.runs.map(r=>['Report',r.title||r.job,r.state,r.id,()=>report(r)])]
+  ...state.tabs.map(t=>['Session',t.name,t.state,t.project,()=>session(t),null,t.id]),
+  ...(state.jobs||[]).map(j=>['Job',j.title||j.id,j.state,j.id,()=>describeJob(j),null,j.id]),
+  ...state.runs.map(r=>['Report',r.title||r.job,r.state,r.id,()=>report(r),null,r.id])]
  function filter(){
   const words=input.value.toLowerCase().trim().split(/\s+/)
   const matches=rows.filter(r=>words.every(w=>r.slice(0,4).join(' ').toLowerCase().includes(w)))
@@ -910,18 +944,15 @@ function modelDialog(text){
  action('Propose display changes',()=>send('model'))
 }
 bind('model',()=>modelDialog($('#prompt').value))
-handle(async()=>{
- await refresh()
- layout=(await rpc('layout')).layout
- $('#keep').disabled=!layout.revision
- if(page==='surface')navigate(page)
- setInterval(async()=>{
-  if(!document.hidden&&!polling&&!drag&&!panel.open){
-   polling=true
-   try{await refresh()}catch{ $('#connection').textContent='Disconnected' }
-   finally{polling=false}
-  }
- },4000)
-})()
+bind('offline',refresh)
+async function poll(){
+ if(document.hidden||polling||drag||panel.open)return
+ polling=true
+ try{await refresh()}catch{}finally{polling=false}
+}
+setInterval(poll,4000)
+window.addEventListener('online',poll)
+document.addEventListener('visibilitychange',poll)
+poll()
 </script>
 </html>

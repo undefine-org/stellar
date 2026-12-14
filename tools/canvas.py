@@ -100,7 +100,7 @@ def dispatch(req):
     if op == "layout":
         return dict(ok=True, layout=layout(req.get("value"), req.get("revision")))
     if op == "board":
-        board = rpc("prism", args=["board"])
+        board = rpc("canvas-board")
         board["folder"] = Path.cwd().name
         board["model"] = bool(os.getenv("STELLAR_MODEL_URL") or os.getenv("DEEPSEEK_BASE_URL"))
         return board
@@ -133,17 +133,16 @@ def dispatch(req):
         return prism(op, args[0])
     if op == "inspect" and len(args) == 1:
         return rpc("jobs", args=["inspect", args[0]])
-    if op == "pane" and len(args) == 1:
-        return rpc("read-pane", target=args[0], format="plain")
-    if op == "focus" and len(args) == 1:
-        return rpc("focus-tab", tab=args[0])
-    if op == "rename" and len(args) == 3:
-        name = args[2].strip()
-        if not name.isprintable() or not 1 <= len(name) <= 80:
-            raise ValueError("Use a session name of 1 to 80 printable characters.")
-        return rpc("manage-session", action="rename", tab=args[0], expected=args[1], name=name)
-    if op == "close-session" and len(args) == 2:
-        return rpc("manage-session", action="close", tab=args[0], expected=args[1])
+    if op in ("read", "snooze", "wake") and len(args) == 3:
+        return rpc("canvas-thread", action=op, id=args[0], updated=args[1], instance=args[2])
+    if op in ("pane", "focus", "rename", "close-session", "parked", "active") and len(args) == (4 if op == "rename" else 3):
+        fields = dict(tab=args[0], expected=args[1], instance=args[2])
+        if op == "rename":
+            name = args[3].strip()
+            if not name.isprintable() or not 1 <= len(name) <= 80:
+                raise ValueError("Use a session name of 1 to 80 printable characters.")
+            fields["name"] = name
+        return rpc("manage-session", action="close" if op == "close-session" else op, **fields)
     if op == "shell" and not args:
         return rpc("new-tab", cwd=os.getcwd(), name=Path.cwd().name or "Shell", focus=False)
     if (

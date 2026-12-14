@@ -7428,6 +7428,31 @@ mv -f \"$file.tmp\" \"$file\""
         (open-new-session-in-project! (when-let [i (work-selection-index wk items)] (nth items i)))))
     (when (not= act "new") (compose-and-send-frame! true))))
 
+(def canvas-instance (str (now-ms)))
+
+;; Read the desktop work model without switching views or moving the TUI cursor.
+(defn canvas-board [st]
+  (let [tabs (mapv (fn [t] (assoc t :bucket (or (get-in @*triage-buckets* [(:id t) "bucket"]) "active")))
+                   (tabs-summary))
+        runs (or (:runs (stellar.core.jobs/job-command ["runs"])) [])
+        clean (assoc-in st [:work :filter] "")
+        part (work-triage-partition clean)
+        threads (:items (inbox-board (assoc-in clean [:work :inbox-folded-open?] true)))]
+    (assoc (prism-command! ["show"])
+           :instance canvas-instance :tabs tabs :runs runs
+           :active (or (when (= :stage (get-in st [:work :focus]))
+                         (get-in (work-staged-entry st) [:tab :id])) (:active-tab st))
+           :rail (mapv :tab-id (:visible part))
+           :mode (name (:mode part))
+           :threads (mapv (fn [th] {:id (:id th) :title (:title th) :who (:who th)
+                                    :project (:project th) :lane (name (:lane th))
+                                    :updated (:updated-ms th) :sub (wm/thread-subline th)
+                                    :sessions (mapv :tab-id (:sessions th))}) threads)
+           :projects (mapv (fn [p] {:name (:name p) :branch (:branch p) :path (:path p)})
+                           (work-view-items (assoc-in clean [:work :view] :projects)))
+           :attention (harness/attention (filterv #(= "active" (:bucket %)) tabs) runs)
+           :jobs (:jobs (stellar.core.jobs/job-command ["settings"])))))
+
 (defn handle-rpc-msg! [fd msg]
   (let [op (str (get msg "op" (get msg "type" "")))
         st @*state*]
@@ -7657,16 +7682,43 @@ mv -f \"$file.tmp\" \"$file\""
           (send-json-line! fd {:ok false :error (str "tab not found: " ref)}))
         :done)
 
+      (= op "canvas-board")
+      (do (send-json-line! fd (canvas-board st)) :done)
+
+      (= op "canvas-thread")
+      (let [th (first (filter #(= (get msg "id") (:id %)) (inbox-thread-items st)))
+            action (get msg "action")]
+        (if (and th (= (get msg "updated") (str (:updated-ms th)))
+                 (= canvas-instance (get msg "instance")))
+          (cond
+            (= action "read") (send-json-line! fd {:ok true :body (:last-body th)})
+            (contains? #{"wake" "snooze"} action)
+            (do (snooze-thread! th (when (= action "snooze") (+ (now-ms) 3600000)))
+                (send-json-line! fd {:ok true}))
+            :else (send-json-line! fd {:ok false :error "Unknown thread action."}))
+          (send-json-line! fd {:ok false :error "Thread changed. Reopen the inbox."}))
+        :done)
+
       ;; Canvas selections outlive refreshes. Never fall back to a name or
       ;; position if another client already closed the selected session.
       (= op "manage-session")
       (let [id (get msg "tab")
-            tab (first (filter #(= id (:id %)) (:tabs st)))
+            tab (find-tab st id)
             name (trim (str (or (get msg "name") "")))
             action (get msg "action")]
         (cond
-          (or (nil? tab) (= :work (:kind tab)) (:job-id tab) (not= (:name tab) (get msg "expected")))
+          (or (nil? tab) (not= canvas-instance (get msg "instance"))
+              (not= (:name tab) (get msg "expected")))
           (send-json-line! fd {:ok false :error "Session changed. Refresh and select it again."})
+          (= action "focus")
+          (do (focus-tab! id) (compose-and-send-frame! true)
+              (send-json-line! fd {:ok true :tab_id id}))
+          (and (= action "pane") (active-pane-obj tab))
+          (send-json-line! fd {:ok true :content (ec.vt/format (:vt-id (active-pane-obj tab)) "plain" false)})
+          (or (= :work (:kind tab)) (:job-id tab))
+          (send-json-line! fd {:ok false :error "Session changed. Refresh and select it again."})
+          (contains? #{"parked" "active"} action)
+          (send-json-line! fd (set-triage-bucket! id action))
           (= action "close")
           (do (close-tab! id)
               (compose-and-send-frame! true)
