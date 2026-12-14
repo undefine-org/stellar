@@ -19,7 +19,9 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         requests.append(data["messages"])
-        answer = ["Inspect the whitespace check.", '{"rail":37}', '{"allow":"push"}'][len(requests) - 1]
+        answer = ["Inspect the whitespace check.", '{"rail":37}', '{"allow":"push"}'][
+            len(requests) - 1
+        ]
         body = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -34,7 +36,10 @@ with (
 ):
     threading.Thread(target=model.serve_forever, daemon=True).start()
     home = Path(root)
-    shutil.copytree(Path(__file__).resolve().parents[1] / "examples/offline", home / ".config/stellar")
+    shutil.copytree(
+        Path(__file__).resolve().parents[1] / "examples/offline",
+        home / ".config/stellar",
+    )
     with (home / ".config/stellar/init.ec.org").open("a") as file:
         file.write(
             """
@@ -56,14 +61,38 @@ with (
         git("init", "-q")
         (home / "feature.py").write_text("def enabled(): return False\n")
         git("add", "feature.py")
-        git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "baseline")
+        git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "-qm",
+            "baseline",
+        )
         (home / "feature.py").write_text("def enabled(): return True  \n")
+        call(
+            "eval",
+            '(do (swap! stellar.core/*state* assoc-in [:work :messages] [{"id" "fixture-1" "thread" "fixture-1" "from" "build" "title" "Release verification" "body" "Can we retry the package build?" "created" "2099-01-01T00:00:00Z"}]) true)',
+        )
         call("jobs", "run", "sample")
-        call("prism", "check", "Unit suite", "--", "printf", "%s", "private-marker-$(touch injected)")
+        call(
+            "prism",
+            "check",
+            "Unit suite",
+            "--",
+            "printf",
+            "%s",
+            "private-marker-$(touch injected)",
+        )
         env["STELLAR_MODEL_URL"] = "http://127.0.0.1:" + str(model.server_port)
         env.update(STELLAR_ECVM_HOST="fixture", ECVM_BUILD_RELEASE="/fixture")
         server = subprocess.Popen(
-            [binary, "canvas", "--no-open"], cwd=root, env=env, text=True, stdout=subprocess.PIPE
+            [binary, "canvas", "--no-open"],
+            cwd=root,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
         )
         try:
             url = server.stdout.readline().strip()

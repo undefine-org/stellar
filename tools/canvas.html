@@ -164,11 +164,50 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 }
 #offline{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:12;color:var(--accent);max-width:95vw;width:max-content}
 @media(max-width:850px){#refresh{min-width:44px;text-align:center}}
+#projectHeading{overflow-wrap:anywhere}
+#mailFilter,#projectFilter{margin:18px 0}
+#badge{color:var(--accent)}
+#sidebar .projectLink{font-size:12px;color:var(--mint);padding:4px 10px}
+#extras{flex-wrap:nowrap}
+#extras [aria-current]{border-color:var(--mint)}
+#pages{flex-wrap:nowrap}
+#portfolio h3,#mail h3{margin:20px 0 8px}
+#portfolio nav button{width:auto;margin:0}
+@media(max-width:1150px){#folder,#connection{display:none}}
+@media(max-width:850px){
+ header .row b{display:none}
+ #extras{gap:4px;margin:0}
+ #extras button{padding:6px 9px}
+ #pages button{padding:4px;font-size:13px}
+ dialog[open]{margin:0;width:100%;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;padding:14px 14px max(22px,env(safe-area-inset-bottom))}
+ dialog>.spread{top:-14px;padding:12px 0}
+ #title{font-size:21px}
+ #actions button{flex:auto;text-align:center}
+}
+#canvasScope{position:absolute;top:0;left:0;right:0;z-index:3;padding:6px;background:var(--bg)}
+#canvasExit{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#canvasScope button{white-space:nowrap}
+#canvasScope button:not(#canvasExit){flex-shrink:0}
+#surface.scoped #world{top:45px}
+#surface.scoped .list pre{max-height:none;overflow:visible}
+@media(max-width:850px){
+ #canvasScope{position:sticky;top:-10px;gap:3px;padding:4px 0}
+ #canvasScope button{padding:4px 6px;font-size:13px}
+}
+#prism{position:fixed;right:0;top:65px;bottom:0;width:min(460px,100%);height:auto;padding:24px;background:var(--panel);border-left:1px solid var(--line);z-index:8;box-shadow:-15px 0 40px #0003}
+#prism h2{font-size:24px}
+#mode{color:var(--mint)}
+#backPrism{border-color:var(--mint)}
+#extras button[aria-expanded=true]{background:var(--bg);color:var(--mint)}
+@media(max-width:850px){
+ #prism{top:56px;bottom:calc(56px + env(safe-area-inset-bottom));width:100%;padding:16px}
+ #extras button{padding:5px}
+}
 </style>
 <header>
 <div class="row"><button id="toggle" aria-label="Sessions sidebar" aria-controls="sidebar">☰</button><b><span class="logo">✦</span> Stellar</b><span id="folder"></span></div>
 <nav aria-label="Workspace" id="pages">
-<button data-page="home">Today</button><button data-page="manager">Tasks</button><button data-page="surface">Canvas</button><button data-page="prism">Prism</button>
+<button data-page="home">Today</button><button data-page="inbox">Inbox<span id="badge"></span></button><button data-page="manager">Tasks</button><button data-page="workspaces">Projects</button></nav><nav id="extras" aria-label="Tools"><button data-page="surface">Canvas</button><button data-page="prism" aria-controls="prism" aria-expanded="false">✦ Prism</button>
 </nav>
 <div class="row"><small id="connection">Connecting…</small><button id="refresh" aria-label="Refresh">↻</button><button id="search">Find <small>Ctrl K</small></button></div>
 </header>
@@ -177,16 +216,27 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 <div id="sidebar">
 <div class="spread"><h3>Sessions</h3><button id="new">+ Shell</button></div>
 <input id="railFilter" type="search" aria-label="Filter sessions" placeholder="Find a session">
+<div class="spread"><button id="railMode">By status</button><button id="parked">Parked</button></div>
 <div id="railRows" class="list"></div>
 <button id="manage">Task manager →</button>
 </div>
+<div id="inbox" class="page" hidden>
+<div class="spread"><h2>Inbox</h2><button id="mailMode">All messages</button></div>
+<input type="search" id="mailFilter" placeholder="Search this inbox" aria-label="Search this inbox">
+<div class="list" id="mail"></div>
+</div>
+<div id="workspaces" class="page" hidden>
+<div class="spread"><h2 id="projectHeading">Projects</h2><button id="allProjects" hidden>← Projects</button></div>
+<input type="search" id="projectFilter" placeholder="Find a project" aria-label="Find a project">
+<div class="list" id="portfolio"></div>
+</div>
 <div id="home" class="page">
-<div class="spread"><h2>Today</h2><button class="primary" id="plan">+ New outcome</button></div>
+<div class="spread"><h2>Today</h2><button class="primary" id="plan">+ New task</button></div>
 <div id="brief">
 <div><small>UP NEXT</small><h3 id="attention" aria-live="polite"></h3></div>
 <button id="jump" hidden>Inspect session</button>
 </div>
-<div class="spread"><h3>Project outcomes</h3><button id="today">See all →</button></div>
+<div class="spread"><h3>Tasks across projects</h3><button id="today">See all →</button></div>
 <div id="queue" class="list" aria-live="polite">Loading projects…</div>
 <div class="spread"><h3>Current checkout</h3><button id="project">Git summary</button></div>
 <div class="spread" id="check"><div><b>Review changes</b><p>Check changed files, diff size and spacing.</p></div><button id="review">Run checks</button></div>
@@ -198,17 +248,19 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 <div id="results" class="list"></div>
 </div>
 <div id="surface" aria-label="Workspace canvas">
+<div id="canvasScope" class="row" hidden><button id="canvasExit">← <span id="scopeName"></span></button><button id="canvasPlan">+ Task</button><button id="canvasGit">Git</button><button id="canvasAll">All work</button></div>
 <div id="world">
 <article id="sessions"><div class="grip" tabindex="0"><span>Sessions</span><small></small></div><div class="list"></div></article>
 <article id="jobs"><div class="grip" tabindex="0"><span>Scheduled jobs</span><small></small></div><div class="list"></div></article>
 <article id="runs"><div class="grip" tabindex="0"><span>Run reports</span><small></small></div><div class="list"></div></article>
 <article id="timeline"><div class="grip" tabindex="0"><span>Workspace history</span><small></small></div><div class="list"></div></article>
 </div>
-<div class="row" id="tools"><button id="minus" aria-label="Zoom out">−</button><button id="scale">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="arrange">Arrange</button><button id="keep">Save layout</button><button id="keys">?</button></div>
+<div class="row" id="tools"><button id="minus" aria-label="Zoom out">−</button><button id="scale">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="arrange">Arrange</button><button id="keep" disabled>Save layout</button><button id="keys">?</button></div>
 </div>
 <aside id="prism" hidden>
-<div class="spread"><h2><span class="logo">✦</span> Prism</h2><small id="mode">On this device</small></div>
-<p>Ask about work or preview a change to your workspace.</p>
+<div class="spread"><h2><span class="logo">✦</span> Prism</h2><button id="backPrism">Done</button></div>
+<p id="mode">On this device</p>
+<nav class="chips" id="context"></nav>
 <textarea id="prompt" aria-label="Ask Prism" placeholder="Try “find tests”, “what failed?” or “light theme and rail 32”…"></textarea>
 <nav><button id="ask" class="primary">Ask Prism ↵</button><button id="model" hidden>Ask model…</button></nav>
 <nav class="chips"><button data-prompt="What needs me?">Catch me up</button><button data-prompt="focus mode">Focus mode</button><button data-prompt="projects by name">A–Z projects</button><button data-prompt="show history">History</button></nav>
@@ -226,7 +278,7 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 <label>Projects<select id="projects"><option value="name">A–Z</option><option value="created">Newest first</option><option value="urgency">Urgent first</option></select></label>
 <label>Sessions<select id="order"><option value="created">Newest first</option><option value="opened">Oldest first</option><option value="urgency">Urgent first</option></select></label>
 </div>
-<nav><button id="preview">Preview changes</button><button id="undo">Undo</button><button id="save">Keep on startup</button></nav>
+<nav><button id="preview">Preview changes</button><button id="undo">Undo</button><button id="save">Save preferences</button></nav>
 <p id="live" class="sub"></p>
 </section>
 <section>
@@ -259,6 +311,79 @@ function notify(text){
  clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').hidden=false
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4800)
 }
+let canvasKey='',layoutRequest=0,watch=null,watchGeneration=0
+const inProject=t=>!canvasKey||sessionProject(t)===canvasKey
+function projectContext(){
+ const key=page==='workspaces'?projectKey:page==='surface'?canvasKey:''
+ return projects().get(key)
+}
+function canvasProject(name=''){
+ if(name!==canvasKey){
+  canvasKey=name
+  layout=null;watch=null;watchGeneration++;changedLayout=false
+  delete surface.dataset.ready
+  $('#keep').disabled=true
+  for(const card of cards)card.style.zIndex=''
+  $('#jobs .grip span').textContent=name?'Tasks and drafts':'Scheduled jobs'
+  $('#runs .grip span').textContent=name?'Terminal output':'Run reports'
+  $('#timeline .grip span').textContent=name?'Messages and changes':'Workspace history'
+  for(const card of cards)delete card.querySelector('.list').dataset.key
+  paint(state)
+  handle(loadLayout)()
+ }
+ navigate('surface')
+}
+async function loadLayout(){
+ const seq=++layoutRequest
+ const result=await rpc('layout',[],{workspace:canvasKey})
+ if(seq!==layoutRequest)return
+ layout=result.layout
+ $('#keep').disabled=!layout.revision
+ if(page==='surface')navigate(page)
+}
+function drawCanvasProject(){
+ if(!canvasKey)return
+ const current=projects().get(canvasKey)
+ $('#scopeName').textContent=canvasKey
+ const rows=current?.outcomes||[]
+ list('jobs',rows,'No tasks in this project.',outcomeRow)
+ const messages=current?.threads||[]
+ list('timeline',messages,'No messages in this project.',t=>item(t.title,laneNames[t.lane],t.who,()=>thread(t,state.instance)))
+ $('#canvasGit').hidden=!current?.path
+ $('#canvasPlan').hidden=!current?.path
+ if(!watch){
+  const tabs=current?.tabs||[]
+  watch=tabs.find(t=>t.id===state.active)||tabs.find(t=>needs(t.state))||tabs[0]
+ }
+ if(!watch)$('#runs .list').replaceChildren(el('p','Choose a session to watch its output.'))
+ else if(page==='surface')watchOutput()
+}
+async function watchOutput(){
+ const selected=watch,id=++watchGeneration
+ const box=$('#runs .list')
+ const key=JSON.stringify(target(selected))
+ if(box.dataset.key!==key){
+  box.dataset.key=key
+  box.replaceChildren(el('p','Opening '+selected.name+'…'))
+ }
+ try{
+  const data=await rpc('pane',target(selected))
+  if(id!==watchGeneration)return
+  const text=data.content||'No output yet.'
+  if(box.querySelector('pre')?.textContent===text)return
+  const y=box.scrollTop
+  const tail=box.scrollHeight-y-box.clientHeight<16
+  box.replaceChildren(button(selected.name+' →',()=>session(selected)),el('pre',text))
+  box.scrollTop=tail?box.scrollHeight:y
+ }catch(e){
+  if(id===watchGeneration)box.replaceChildren(el('p',e.message))
+ }
+}
+bind('canvasExit',()=>openProject(canvasKey))
+bind('canvasAll',()=>canvasProject())
+bind('canvasGit',()=>project(projectContext()?.local?'':canvasKey))
+bind('canvasPlan',()=>propose('',projectContext()?.local?'':canvasKey))
+
 async function rpc(op,args=[],extra={}){
  const reply=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Stellar':token},body:JSON.stringify({op,args,...extra})})
  if(!reply.ok)throw Error('This private link has expired. Reopen the URL printed by stellar canvas.')
@@ -298,7 +423,7 @@ function position(c,[a,b,w,h]){
 }
 function arrange(){
  const w=Math.max(310,Math.floor((surface.clientWidth-62)/2))
- const h=Math.max(245,Math.floor((surface.clientHeight-118)/2))
+ const h=Math.max(245,Math.floor((surface.clientHeight-(canvasKey?163:118))/2))
  cards.forEach((c,i)=>position(c,[20+i%2*(w+18),20+Math.floor(i/2)*(h+18),w,h]))
  x=y=0;zoom=1;place()
 }
@@ -307,7 +432,7 @@ function fit(){
  const boxes=Object.values(dimensions())
  const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]))
  const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top
- zoom=Math.min(1.25,(surface.clientWidth-32)/w,(surface.clientHeight-90)/h)
+ zoom=Math.min(1.25,(surface.clientWidth-32)/w,(surface.clientHeight-(canvasKey?135:90))/h)
  x=16-left*zoom;y=16-top*zoom;place()
 }
 function scale(next,a=surface.clientWidth/2,b=surface.clientHeight/2){
@@ -350,11 +475,14 @@ for(const grip of all('.grip'))grip.onkeydown=e=>{
 bind('plus',()=>scale(zoom*1.2));bind('minus',()=>scale(zoom/1.2));bind('scale',()=>scale(1))
 bind('fit',fit);bind('arrange',arrange)
 bind('keep',async()=>{
- layout=(await rpc('layout',[],{value:dimensions(),revision:layout.revision})).layout
+ const key=canvasKey,seq=++layoutRequest
+ const saved=await rpc('layout',[],{value:dimensions(),revision:layout.revision,workspace:key})
+ if(seq!==layoutRequest)return
+ layout=saved.layout;changedLayout=false
  notify('Panel sizes and positions saved.')
 })
 let page='home',sideOpen=!mobile(),taskFilter='All',outcomes=[],queueError='',queueBusy=false
-const views=['home','manager','surface','prism']
+const views=['home','manager','surface','prism','workspaces','inbox']
 function sidebar(open){
  sideOpen=open
  $('main').classList.toggle('collapsed',!open)
@@ -362,26 +490,54 @@ function sidebar(open){
  $('#toggle').textContent=mobile()&&open?'←':'☰'
  if(open&&!mobile())$('#railFilter').focus()
 }
+function closePrism(){
+ $('#prism').hidden=true
+ $('[data-page=prism]').setAttribute('aria-expanded','false')
+}
+function openPrism(){
+ if(mobile())sidebar(false)
+ const current=state&&projectContext()
+ const key=current&&!current.local?current.name:''
+ $('#mode').textContent=current?'Working in '+current.name:'On this device · '+({home:'Today',inbox:'Inbox',surface:'Canvas',manager:'Tasks',workspaces:'Projects'})[page]
+ const chips=$('#context')
+ chips.replaceChildren()
+ if(current?.path)chips.append(button('New task here',()=>propose('',key)),button('Check changes',()=>review(key)))
+ if(current)chips.append(button('Catch up on '+current.name,()=>catchUp(current)))
+ else if(page==='manager'&&$('#query').value)chips.append(button('Find across all work',()=>findWork($('#query').value)))
+ $('#prism').hidden=false
+ $('[data-page=prism]').setAttribute('aria-expanded','true')
+ $('#prompt').focus()
+}
+bind('backPrism',()=>{closePrism();$('[data-page=prism]').focus()})
 function navigate(next){
+ if(next==='prism'){openPrism();return}
+ closePrism()
  if(panel.open)panel.close()
  if(mobile())sidebar(false)
  page=next
+ if(state)drawWork()
  for(const id of views)$('#'+id).hidden=id!==page
- for(const b of all('#pages button')){
+ for(const b of all('[data-page]')){
   if(b.dataset.page===page)b.setAttribute('aria-current','page')
   else b.removeAttribute('aria-current')
  }
+ if(page==='surface'){
+  $('#canvasScope').hidden=!canvasKey
+  surface.classList.toggle('scoped',!!canvasKey)
+  if(state)drawCanvasProject()
+ }
  if(page==='surface'&&layout&&!mobile()&&!surface.dataset.ready){
   surface.dataset.ready='yes'
+  x=y=0;zoom=1;place()
   if(layout.value){
    cards.forEach(c=>position(c,layout.value[c.id]))
   }else arrange()
  }
  if(page==='manager'&&state)drawTasks()
- if(['home','manager'].includes(page)&&state)loadQueue()
+ if(page!=='prism'&&state)loadQueue()
 }
-for(const b of all('#pages button'))b.onclick=()=>navigate(b.dataset.page)
-bind('toggle',()=>sidebar(!sideOpen))
+for(const b of all('[data-page]'))b.onclick=()=>b.dataset.page==='workspaces'?openProject(''):navigate(b.dataset.page)
+bind('toggle',()=>{closePrism();sidebar(!sideOpen)})
 bind('manage',()=>navigate('manager'))
 bind('shell',()=>$('#new').click())
 matchMedia('(max-width:850px)').onchange=()=>{
@@ -400,7 +556,11 @@ function matches(q,...fields){
 }
 const needs=s=>/^(blocked|stuck|failed|uncertain|review|decision|stale)$/i.test(s)
 function sessionRows(){
- const rows=state.tabs.filter(t=>t.state!=='work')
+ const rows=state.tabs.filter(t=>t.state!=='work'&&t.bucket!=='archived')
+ if(state.mode==='project'){
+  const order=new Map(state.rail.map((id,i)=>[id,i]))
+  return rows.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity))
+ }
  if(state.live.sessions==='created')rows.reverse()
  if(state.live.sessions==='urgency')rows.sort((a,b)=>Number(needs(b.state))-Number(needs(a.state)))
  return rows
@@ -415,14 +575,20 @@ function retainFocus(box,fallback){
 function drawSidebar(){
  if(!state)return
  const box=$('#railRows'),q=$('#railFilter').value
- const key=JSON.stringify([state.tabs,state.active,state.live,q])
+ const key=JSON.stringify([state.tabs,state.active,state.live,state.rail,q,showParked,railMode])
  if(box.dataset.key===key)return
  box.dataset.key=key
  const restore=retainFocus(box,$('#railFilter'))
+ if(box.dataset.filtered==='no')for(const d of box.querySelectorAll('details'))d.open?folded.delete(d.dataset.project):folded.add(d.dataset.project)
+ box.dataset.filtered=q?'yes':'no'
  const groups=new Map()
+ const parked=sessionRows().filter(t=>t.bucket==='parked').length
+ $('#parked').textContent=showParked?'Active':'Parked · '+parked
+ $('#parked').setAttribute('aria-pressed',String(showParked))
  for(const t of sessionRows()){
+  if(!q&&showParked!==(t.bucket==='parked'))continue
   if(!matches(q,t.name,t.project,t.state,t.summary))continue
-  const project=t.project||'Other sessions'
+  const project=railMode==='Projects'?sessionProject(t):t.bucket==='parked'?'Parked':needs(t.state)?'Needs you':t.state==='working'?'Working':'Idle'
   if(!groups.has(project))groups.set(project,[])
   groups.get(project).push(t)
  }
@@ -434,10 +600,13 @@ function drawSidebar(){
   const group=el('details')
   group.dataset.project=project
   group.open=!!q||!folded.has(project)
-  group.ontoggle=()=>{if(group.isConnected&&!q)group.open?folded.delete(project):folded.add(project)}
   const label=el('summary',project+' · '+tabs.length)
   label.dataset.key='project:'+project
   group.append(label)
+  if(railMode==='Projects'){
+   const link=button('Open project →',()=>openProject(project),'projectLink')
+   link.dataset.key='open:'+project;group.append(link)
+  }
   for(const t of tabs){
    const row=item(t.name,t.state,'',()=>session(t))
    row.dataset.key=t.id
@@ -448,12 +617,12 @@ function drawSidebar(){
   box.append(group)
  }
  restore()
- if(!groups.size)box.append(el('p',q?'No matching sessions.':'Open a shell or run checks to start.','empty'))
+ if(!groups.size)box.append(el('p',q?'No matching sessions.':showParked?'No parked sessions.':'Open a shell or run checks to start.','empty'))
 }
 $('#railFilter').oninput=drawSidebar
 function firstMatch(input,target){
  const list=$(target)
- const visible=()=>all(target+' button').filter(b=>b.getClientRects().length)
+ const visible=()=>all(target+' button:not(.projectLink)').filter(b=>b.getClientRects().length)
  input.onkeydown=e=>{
   if(e.key==='Enter')visible()[0]?.click()
   if(e.key==='ArrowDown'){e.preventDefault();visible()[0]?.focus()}
@@ -468,10 +637,141 @@ function firstMatch(input,target){
 }
 firstMatch($('#railFilter'),'#railRows')
 firstMatch($('#query'),'#results')
+let projectKey='',railMode='Projects',threadMode='Waiting',showParked=false
+const sessionProject=t=>t.project===state.folder?state.local:t.project||'Other sessions'
+const activeTab=t=>t.state!=='work'&&t.bucket==='active'
+const waitingThread=t=>t.lane==='your-move'
+const laneNames={'your-move':'Your move',running:'Working',waiting:'Waiting for reply',quiet:'Quiet',snoozed:'Snoozed',done:'Handled'}
+function rebuild(box,model,render,fallback){
+ const key=JSON.stringify(model)
+ if(key===box.dataset.key)return
+ const restore=retainFocus(box,fallback)
+ box.dataset.key=key
+ box.replaceChildren()
+ render()
+ restore()
+}
+function addRows(box,title,rows){
+ if(!rows.length)return
+ if(title)box.append(el('h3',title+' · '+rows.length))
+ for(const [key,row] of rows){
+  row.dataset.key=key
+  box.append(row)
+ }
+}
+function drawInbox(){
+ const threads=state.threads,alerts=state.tabs.filter(t=>activeTab(t)&&needs(t.state))
+ const drafts=outcomes.filter(r=>needs(r.state)),reports=state.runs.filter(r=>needs(r.state))
+ const total=threads.filter(waitingThread).length+alerts.length+drafts.length+reports.length
+ $('#badge').textContent=total?' '+total:''
+ if(page!=='inbox')return
+ const box=$('#mail'),q=$('#mailFilter').value
+ rebuild(box,[state.instance,q,threadMode,threads,alerts,drafts,reports,queueError],()=>{
+  if(threadMode==='Waiting'){
+   addRows(box,'Decisions and drafts',drafts.filter(r=>matches(q,r.goal,r.project)).map(r=>['o'+r.id,outcomeRow(r)]))
+   addRows(box,'Sessions',alerts.filter(t=>matches(q,t.name,t.project)).map(t=>['s'+t.id,item(t.name,t.state,t.project,()=>session(t))]))
+   addRows(box,'Reports',reports.filter(r=>matches(q,r.title,r.job)).map(r=>['r'+r.id,item(r.title||r.job,r.state,r.worker,()=>report(r))]))
+   if(queueError)box.append(el('p',queueError),button('Retry',loadQueue))
+  }
+  for(const [lane,label] of Object.entries(laneNames)){
+   if(threadMode==='Waiting'&&lane!=='your-move')continue
+   addRows(box,label,threads.filter(t=>t.lane===lane&&matches(q,t.title,t.who,t.project,t.sub))
+    .map(t=>['m'+t.id,item(t.title,t.who,t.sub,()=>thread(t,state.instance))]))
+  }
+  if(!box.childElementCount)box.append(el('p',q?'No matching items.':threadMode==='Waiting'?'You’re caught up.':'No messages yet.'))
+ },$('#mailFilter'))
+}
+async function thread(t,instance){
+ const args=[t.id,String(t.updated),instance]
+ const {body}=await rpc('read',args)
+ openDialog(t.title,el('p',[t.who,t.project,laneNames[t.lane]].filter(Boolean).join(' · ')),el('pre',body||'No message text.'))
+ for(const tab of state.tabs.filter(s=>t.sessions.includes(s.id)))action('Open '+tab.name,()=>session(tab))
+ if(!['done','running'].includes(t.lane)){
+  const sleeping=t.lane==='snoozed'
+  action(sleeping?'Wake now':'Snooze 1 hour',async()=>{
+   await rpc(sleeping?'wake':'snooze',args)
+   panel.close();await refresh()
+  })
+ }
+}
+function projects(){
+ const groups=new Map()
+ function group(name){
+  if(!groups.has(name))groups.set(name,{name,tabs:[],outcomes:[],threads:[]})
+  return groups.get(name)
+ }
+ for(const p of state.projects)group(p.name).branch=p.branch
+ for(const [key,path] of Object.entries(state.roots))group(key).path=path
+ const local=group(state.local)
+ local.local=true;local.path=state.cwd
+ for(const t of sessionRows())group(sessionProject(t)).tabs.push(t)
+ for(const r of outcomes)group(r.project).outcomes.push(r)
+ for(const t of state.threads)if(t.project)group(t.project).threads.push(t)
+ return groups
+}
+function openProject(name){
+ projectKey=name
+ navigate('workspaces')
+ $('#workspaces').scrollTop=0
+}
+function drawProjects(){
+ if(page!=='workspaces')return
+ const allProjects=projects(),current=allProjects.get(projectKey)
+ const box=$('#portfolio'),q=$('#projectFilter').value
+ $('#projectHeading').textContent=current?.name||'Projects'
+ $('#allProjects').hidden=!current
+ $('#projectFilter').hidden=!!current
+ rebuild(box,[state.instance,projectKey,q,current||[...allProjects.values()],queueError,state.active],()=>{
+  if(!current){
+   const rows=[...allProjects.values()].filter(p=>matches(q,p.name,p.branch,p.path))
+   rows.sort((a,b)=>Number(!!b.local)-Number(!!a.local)||b.tabs.length-a.tabs.length||a.name.localeCompare(b.name))
+   addRows(box,'',rows.map(p=>[p.name,item(p.name,p.local?'Here':p.branch||'',[
+    p.tabs.length+' sessions',p.outcomes.length+' tasks',p.path].filter(Boolean).join(' · '),()=>openProject(p.name))]))
+   if(!rows.length)box.append(el('p','No matching projects.'))
+   return
+  }
+  const {tabs,outcomes:tasks,threads,name,path,local}=current
+  const actions=el('nav')
+  if(path){
+   actions.append(button('+ New task',()=>propose('',local?'':name),'primary'),
+    button('Git summary',()=>project(local?'':name)),
+    button('+ Shell',()=>newShell(local?'':name)))
+  }
+  actions.append(button('Open canvas',()=>canvasProject(name)))
+  box.append(el('p',path||current.branch||'Existing work'),actions)
+  const last=sessionStorage.getItem('resume:'+name)
+  const next=tabs.find(t=>t.instance+'/'+t.id===last)||tabs.find(t=>t.id===state.active)
+  if(next)box.append(button('Resume '+next.name,()=>session(next)))
+  addRows(box,'Sessions',tabs.map(t=>['s'+t.id,item(t.name,t.bucket==='parked'?'Parked':t.state,t.summary,()=>session(t))]))
+  addRows(box,'Tasks and history',tasks.map(r=>['o'+r.id,outcomeRow(r)]))
+  addRows(box,'Messages',threads.map(t=>['m'+t.id,item(t.title,laneNames[t.lane],t.who,()=>thread(t,state.instance))]))
+  if(!tabs.length&&!tasks.length&&!threads.length)box.append(el('p',path?'Start a task or open a shell.':'No work here yet. Register this project in your init to start tasks.'))
+ },current?$('#allProjects'):$('#projectFilter'))
+}
+function drawWork(){
+ drawInbox()
+ drawProjects()
+}
+for(const id of ['mailFilter','projectFilter'])$('#'+id).oninput=drawWork
+firstMatch($('#mailFilter'),'#mail')
+firstMatch($('#projectFilter'),'#portfolio')
+bind('allProjects',()=>openProject(''))
+bind('mailMode',()=>{
+ threadMode=threadMode==='Waiting'?'All':'Waiting'
+ $('#mailMode').textContent=threadMode==='Waiting'?'All messages':'Needs you'
+ drawInbox()
+})
+bind('railMode',()=>{
+ railMode=railMode==='Projects'?'Status':'Projects'
+ $('#railMode').textContent=railMode==='Projects'?'By status':'By project'
+ drawSidebar()
+})
+bind('parked',()=>{showParked=!showParked;drawSidebar()})
+
 function drawTasks(){
  if(!state)return
  const q=$('#query').value,box=$('#results')
- const key=JSON.stringify([q,taskFilter,outcomes,queueError,state.tabs,state.jobs,state.runs,state.live])
+ const key=JSON.stringify([q,taskFilter,outcomes,queueError,state.tabs,state.jobs,state.runs,state.live,state.agenda])
  if(key===box.dataset.key)return
  box.dataset.key=key
  const restore=retainFocus(box,$('#query'))
@@ -479,7 +779,7 @@ function drawTasks(){
   ['Sessions',sessionRows().map(t=>[t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t),null,t.id])],
   ['Outcomes',outcomes.map(r=>[r.goal,activity[r.state]||r.state,r.project+' · '+r.done+' of '+r.total+' checks',()=>showOutcome(r.id),r.state,r.id])],
   ['Jobs',(state.jobs||[]).map(j=>[j.title||j.id,j.state,j.id+' · '+j.live+' running · limit '+j.limit,()=>describeJob(j),null,j.id])],
-  ['Reports',state.runs.map(r=>[r.title||r.job,r.state,r.job+' · '+r.worker,()=>report(r),null,r.id])]
+  ['Reports',state.runs.map(r=>[r.title||r.job,r.state,r.job+' · '+r.worker+' · '+r.id,()=>report(r),null,r.id])]
  ]
  const filters=['All','Needs attention',...groups.map(([name])=>name)]
  if($('#filters').dataset.current!==taskFilter)$('#filters').replaceChildren(...filters.map(label=>{
@@ -515,7 +815,9 @@ async function loadQueue(){
   outcomes=[];queueError=e.message
  }finally{queueBusy=false}
  if(page==='manager')drawTasks()
+ if(page==='surface'&&canvasKey)list('jobs',outcomes.filter(o=>o.project===canvasKey),'No tasks in this project.',outcomeRow)
  showAttention()
+ drawWork()
  const box=$('#queue'),key=JSON.stringify([outcomes,queueError])
  if(box.dataset.key===key)return
  box.dataset.key=key
@@ -524,11 +826,12 @@ async function loadQueue(){
  const rows=outcomes.filter(r=>needs(r.state)||['planned','queued','running','paused'].includes(r.state))
  rows.sort((a,b)=>priority(a.state)-priority(b.state))
  box.replaceChildren(...rows.slice(0,5).map(outcomeRow))
- if(!rows.length)box.append(el('p','Choose New outcome to describe a fix and preview the checks before they run.'))
+ if(!rows.length)box.append(el('p','Choose New task to describe a fix and preview the checks before they run.'))
  $('#today').textContent=outcomes.length?'See all ('+outcomes.length+') →':'History'
 }
 bind('keys',()=>openDialog('Move around',el('p','Drag a title or focus it and use the arrow keys. Drag a lower corner to resize. Drag empty space to pan and scroll to zoom.'),el('p','F fits every panel. / focuses Prism. R refreshes. Save layout keeps panel positions only.')))
 document.onkeydown=e=>{
+ if(!panel.open&&e.key==='Escape'&&!$('#prism').hidden){$('#backPrism').click();return}
  if(!panel.open&&e.key==='Escape'&&mobile()&&sideOpen&&!$('#railFilter').value){sidebar(false);return}
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!panel.open){e.preventDefault();findWork();return}
  if(e.ctrlKey||e.metaKey||e.altKey||panel.open||e.target.matches('input,textarea,select'))return
@@ -585,10 +888,21 @@ bind('clearPin',()=>{pin=null;$('#pinned').hidden=true})
 const target=tab=>[tab.id,tab.name,tab.instance]
 async function session(tab){
  const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',target(tab))).content
+ sessionStorage.setItem('resume:'+sessionProject(tab),tab.instance+'/'+tab.id)
  openDialog(tab.name,el('p',[tab.project,tab.state].filter(Boolean).join(' · ')),el('pre',text||'No output yet.'))
  action('Focus in terminal',async()=>{await rpc('focus',target(tab));panel.close();await refresh()})
  action('Refresh output',()=>session(tab))
+ if(tab.state!=='work')action('Watch on canvas',()=>{
+  const key=sessionProject(tab)
+  canvasProject(key);watch=tab;watchOutput()
+ })
  if(tab.state!=='work'&&!tab.managed){
+  const parked=tab.bucket==='parked'
+  action(parked?'Resume in sidebar':'Park session',async()=>{
+   await rpc(parked?'active':'parked',target(tab))
+   panel.close();showParked=false;await refresh()
+   notify(parked?'Back in Sessions.':'Parked. The session keeps running.')
+  })
   action('Rename',()=>{
    const input=el('input')
    input.value=tab.name;input.maxLength=80;input.setAttribute('aria-label','Session name')
@@ -626,6 +940,19 @@ async function report(run){
 function describeJob(row){
  openDialog(row.title||row.id,el('p',row.agent+' · '+row.state),
    el('pre','Running  '+row.live+' / '+row.limit+'\nAccess   '+((row.allow||row.allowed||[]).join(', ')||'No GitHub writes')+'\n\nManage with stellar settings'))
+ const revision=state.agenda
+ const pause=row.state==='ACTIVE'
+ if(revision&&(pause||row.state==='PAUSED'&&row.runtime==='ecvm'&&!row.blocked&&!row.allowed?.length)){
+  const label=pause?'Pause schedule':'Resume schedule'
+  action(label+'…',()=>{
+   openDialog(label+'?',el('h3',row.title||row.id),el('p',pause?'Pauses future runs in your agenda. Running work continues.':'New draft-only VM runs may start immediately.'))
+   action('Cancel',()=>describeJob(row))
+   action(label,async()=>{
+    await rpc('schedule',[pause?'pause':'enable',row.id,revision])
+    panel.close();await refresh()
+   })
+  })
+ }
  for(const run of state.runs.filter(r=>r.job===row.id))action(run.state+' · '+run.id,()=>report(run))
 }
 function paint(board){
@@ -642,6 +969,7 @@ function paint(board){
  $('#folder').textContent=board.folder
  $('#model').hidden=!board.model
  showAttention()
+ drawWork()
  $('#revision').textContent='Revision '+board.tx
  $('#undo').disabled=!board.undo||!!pending
  const custom=live.projects==='custom'||live.sessions==='custom'
@@ -653,7 +981,7 @@ function paint(board){
   select.disabled=live[k]==='custom'
  }
  $('#save').disabled=custom||!!pending||!board.path||!!board.warning||changes(live,board.saved||{})==='Already live'
- $('#live').textContent=board.warning||(custom?'Your init defines the sort order. Live changes only.':!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Keep on startup writes a separate Prism file.')
+ $('#live').textContent=board.warning||(custom?'Your init defines the sort order. Live changes only.':!board.path?'Temporary profile. Nothing is saved.':changes(live,board.saved||{})==='Already live'?'These settings will load on startup.':'Live only. Save preferences writes a separate Prism file.')
  $('#form').textContent=board.code
  if(!editing||previous?.ticket!==board.ticket){
   $('#theme').value=live.theme;$('#rail').value=live.rail
@@ -666,11 +994,15 @@ function paint(board){
   $('#source').textContent=pending.code
   $('#apply').disabled=changes(live,pending.values)==='Already live'
  }
- list('sessions',board.tabs,'Create a shell or review a project.',t=>{
-  const row=item(t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t))
+ list('sessions',board.tabs.filter(inProject),'Create a shell or review a project.',t=>{
+  const row=item(t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>{
+   if(canvasKey){watch=t;watchOutput();return}
+   return session(t)
+  })
   row.classList.toggle('selected',board.active===t.id)
   return row
  })
+ if(canvasKey){if(page==='surface')drawCanvasProject();return}
  list('jobs',board.jobs||[],'No agenda. Run stellar init-config, then add jobs in your init file.',j=>item(j.title||j.id,j.state,j.live+' running · limit '+j.limit,()=>describeJob(j)))
  list('runs',board.runs,'Reports appear here when jobs run. Terminal checks appear in Sessions.',r=>item(r.title||r.job,r.state,r.job+' · '+r.worker,()=>report(r)))
  list('timeline',board.history,'No edits yet.',e=>item('#'+e.tx+' · '+e.kind,new Date(e.at).toLocaleTimeString(),e.values.theme+' · rail '+e.values.rail+' · '+e.values.sessions,()=>timeTravel(e)))
@@ -682,12 +1014,8 @@ async function refresh(){
   const result=await rpc('board')
   if(id!==generation)return
   paint(result)
-  if(['home','manager'].includes(page))loadQueue()
-  if(!layout){
-   layout=(await rpc('layout')).layout
-   $('#keep').disabled=!layout.revision
-   if(page==='surface')navigate(page)
-  }
+  if(page!=='prism')loadQueue()
+  if(!layout)await loadLayout()
  }catch(e){
   if(id!==generation)return
   $('#connection').textContent='Disconnected';$('#offline').hidden=false
@@ -700,30 +1028,40 @@ async function mutate(op,args,notice){
  editing=false
  await refresh()
  $('#message').textContent=notice||''
- if(state.pending){navigate('prism');$('#candidate').scrollIntoView({block:'nearest'})}
+ if(state.pending){openPrism();$('#candidate').scrollIntoView({block:'nearest'})}
  if(result.ticket!==state.ticket)notify('Another edit arrived. Review the latest settings.')
 }
 bind('refresh',refresh)
-bind('new',async()=>{await rpc('shell');$('#railFilter').value='';sidebar(true);await refresh();notify('Shell opened in '+state.folder)})
-async function review(){
- const plan=await rpc('plan')
+function scope(key){
+ return key?{project:key,root:state.roots[key]}:{}
+}
+async function newShell(key=''){
+ await rpc('shell',[],scope(key));$('#railFilter').value='';showParked=false;folded.clear()
+ sidebar(true);await refresh();notify('Shell opened in '+(key||state.folder))
+}
+bind('new',()=>newShell())
+async function review(key='',context=scope(key)){
+ const plan=await rpc('plan',[],context)
  openDialog('Review your changes',el('p','Open three terminal sessions in '+plan.cwd+'. The checks inspect Git status, tracked changes and whitespace. They leave your files alone.'),el('pre',plan.plan.map(p=>p.cmd).join('\n\n')))
  action('Open three checks',async()=>{
   $('#actions').replaceChildren()
-  await rpc('review',['run']);panel.close();taskFilter='Sessions';$('#query').value='';navigate('manager');await refresh()
+  await rpc('review',['run'],context);panel.close();taskFilter='Sessions';$('#query').value='';navigate('manager');await refresh()
   notify('Checks opened. Select a session to inspect its output.')
  })
 }
-bind('review',review)
+bind('review',()=>review())
 function findWork(initial=''){
+ if(!state){notify('Waiting for Stellar to connect.');return}
  const input=el('input'),results=el('div','','list')
  input.placeholder='Find outcomes, sessions, jobs or reports…'
  input.value=initial
  const rows=[
   ...outcomes.map(r=>['Outcome',r.goal,r.state,r.project,()=>showOutcome(r.id)]),
-  ...state.tabs.map(t=>['Session',t.name,t.state,t.project,()=>session(t),null,t.id]),
+  ...state.tabs.map(t=>['Session',t.name,t.state,t.project,()=>session(t)]),
   ...(state.jobs||[]).map(j=>['Job',j.title||j.id,j.state,j.id,()=>describeJob(j),null,j.id]),
-  ...state.runs.map(r=>['Report',r.title||r.job,r.state,r.id,()=>report(r),null,r.id])]
+  ...state.runs.map(r=>['Report',r.title||r.job,r.state,r.id,()=>report(r)]),
+  ...state.threads.map(t=>['Message',t.title,laneNames[t.lane],t.who,()=>thread(t,state.instance)]),
+  ...[...projects().keys()].map(key=>['Project',key,'Open','',()=>openProject(key)])]
  function filter(){
   const words=input.value.toLowerCase().trim().split(/\s+/)
   const matches=rows.filter(r=>words.every(w=>r.slice(0,4).join(' ').toLowerCase().includes(w)))
@@ -731,17 +1069,31 @@ function findWork(initial=''){
   if(!matches.length)results.append(el('p','No matches. Try a project name or “failed”.'))
  }
  input.oninput=filter
- input.onkeydown=e=>{if(e.key==='Enter')results.querySelector('button')?.click()}
+ results.id='findResults'
  openDialog('Find work',input,results)
- filter();input.focus()
+ firstMatch(input,'#findResults');filter();input.focus()
 }
 bind('search',()=>findWork())
-async function project(){
- const {summary}=await rpc('project')
- openDialog('Working tree · '+state.folder,el('pre',summary))
- action('Review changes',review)
+async function project(key=''){
+ const context=scope(key)
+ const {summary}=await rpc('project',[],context)
+ openDialog('Working tree · '+(key||state.folder),el('pre',summary))
+ action('View diff',async()=>{
+  const data=await rpc('diff',[],context)
+  const code=el('pre')
+  for(const line of data.diff.split('\n')){
+   const span=el('span',line+'\n')
+   if(line.startsWith('+'))span.style.color='var(--mint)'
+   if(line.startsWith('-'))span.style.color='var(--accent)'
+   code.append(span)
+  }
+  openDialog('Tracked changes',el('p',data.truncated?'Showing the first 64,000 characters.':'Compared with the last commit.'),data.diff?code:el('p','No tracked changes.'))
+  action('Git summary',()=>project(key))
+  action('Review changes',()=>review(key,context))
+ })
+ action('Review changes',()=>review(key,context))
 }
-bind('project',project)
+bind('project',()=>project())
 function showAttention(){
  const a=state.attention,tab=state.tabs.find(t=>t.id===a.tab)
  const decision=outcomes.find(r=>r.state==='decision')
@@ -749,10 +1101,15 @@ function showAttention(){
  jump.hidden=!(decision||a.tab||a.run)
  jump.textContent=decision?'Decide':a.tab?'Inspect session':'Inspect report'
  $('#attention').textContent=decision?decision.goal:tab?.state==='failed'?tab.name+' failed. Open the output to see why.':a.summary
- jump.onclick=handle(()=>decision?showOutcome(decision.id):tab?session(tab):ask('what needs me'))
+ const run=state.runs.find(r=>r.id===a.run)
+ jump.onclick=handle(()=>decision?showOutcome(decision.id):tab?session(tab):run?report(run):navigate('inbox'))
+ if(jump.hidden&&state.threads.some(waitingThread)){
+  jump.hidden=false;jump.textContent='Open inbox'
+  $('#attention').textContent=state.threads.find(waitingThread).title
+ }
 }
 async function outcome(...args){return (await rpc('outcome',args)).result}
-const activity = {planned:'Proposed',queued:'Queued',running:'Working',decision:'Needs you',review:'Draft ready',resolved:'Baseline passing',uncertain:'Check leases',stale:'Source changed'}
+const activity = {planned:'Proposed',queued:'Queued',running:'Working',decision:'Needs you',review:'Draft ready',resolved:'Already working',uncertain:'Check interrupted work',stale:'Files have changed'}
 const phaseName={baseline:'Reproduce',control:'Control',draft:'Draft',verify:'Retest',review:'Review'}
 async function today(){
  const rows=await outcome('today')
@@ -776,8 +1133,10 @@ async function today(){
   $('#body').append(box)
  }
 }
-async function propose(goal=''){
- const p=await outcome('project')
+async function propose(goal='',key=''){
+ const context=scope(key)
+ const scoped=async(...args)=>(await rpc('outcome',args,context)).result
+ const p=await scoped('project')
  const field=el('textarea'),choice=el('select'),pick=el('details')
  field.rows=3;field.placeholder='What would you like verified or fixed?';field.value=goal
  for(const w of ['Choose automatically',...p.workflows])choice.add(new Option(w,choice.length?w:''))
@@ -786,11 +1145,11 @@ async function propose(goal=''){
  for(const f of p.changes){
   const l=el('label',f,'pick'),c=el('input');c.type='checkbox';c.value=f;l.prepend(c);pick.append(l);checks.push(c)
  }
- openDialog('Plan an outcome',el('p',p.root+' · '+p.head.slice(0,10)),field,choice,pick,el('p',p.sources.join(' · ')))
+ openDialog('Plan a task',el('p',p.root+' · '+p.head.slice(0,10)),field,choice,pick,el('p',p.sources.join(' · ')))
  if(p.guide)$('#body').append(el('h3','PROJECT.org · project notes'),el('pre',p.guide))
  if(!p.workflows.length)$('#body').append(el('p','No workflows granted. Register this checkout with stellar.project/register! in your personal init, then reload.'))
  else action('Preview plan',async()=>{
-  const r=await outcome('plan',field.value,...(choice.value?['--workflow',choice.value]:[]),...checks.filter(c=>c.checked).flatMap(c=>['--include',c.value]))
+  const r=await scoped('plan',field.value,...(choice.value?['--workflow',choice.value]:[]),...checks.filter(c=>c.checked).flatMap(c=>['--include',c.value]))
   await showOutcome(r.id)
  })
  action('Today',today);field.focus()
@@ -806,15 +1165,15 @@ async function showOutcome(id,through){
    const data=t.receipt||{}
    evidence.replaceChildren(el('h3',(phaseName[name]||name)+' · '+t.state),
      el('p',t.needs.length?'Requires '+t.needs.map(k=>phaseName[k]).join(' and '):'Can start immediately'),
-     el('pre',[t.error,data.command,data.output,data.patch,data.review,data.tree&&'Tree '+data.tree,data.guest&&'Guest '+data.guest+' · exit '+data.exit,t.lease&&'Lease '+t.lease].filter(Boolean).join('\n')||'Waiting for a receipt.'))
+     el('pre',[t.error,data.command,data.output,data.patch,data.review,data.tree&&'Tree '+data.tree,data.guest&&'Guest '+data.guest+' · exit '+data.exit,t.lease&&'Lease '+t.lease].filter(Boolean).join('\n')||'Waiting for a result.'))
   })
   b.dataset.state=t.state
   b.append(el('b',phaseName[name]||name),el('small',t.state));graph.append(b)
  }
- openDialog(through?'Earlier observation':(!r.current?'Source changed':activity[r.state]||r.state),
+ openDialog(through?'Previous version':(!r.current?'Source changed':activity[r.state]||r.state),
   el('h3',r.goal),el('p',r.project+' · '+r.workflow+' · '+r.head.slice(0,9)+' · up to '+r.limit+' at once · '+r.seconds+'s · draft only'),
   info,graph,evidence)
- if(!r.current)$('#body').append(el('p','These receipts describe earlier inputs. Branch a plan before relying on them.'))
+ if(!r.current)$('#body').append(el('p','These results describe earlier inputs. Branch a plan before relying on them.'))
  if(r.answer)$('#body').append(el('p','Decision · '+r.answer))
  const act=async(op,...args)=>{await outcome(op,id,String(r.version),...args);await showOutcome(id)}
  if(!through){
@@ -833,11 +1192,14 @@ async function showOutcome(id,through){
   }
   if(['running','queued'].includes(r.state))action('Pause',()=>act('pause'))
   if(r.state==='paused')action('Resume',()=>act('resume'))
-  if(['running','paused','decision','queued'].includes(r.state))action('Stop',()=>act('stop'))
+  if(['running','paused','decision','queued'].includes(r.state))action('Stop…',()=>{
+   openDialog('Stop this task?',el('p',r.goal),el('p','Remaining checks will be cancelled. You can still inspect completed work.'))
+   action('Keep working',()=>showOutcome(id));action('Stop task',()=>act('stop'))
+  })
   const problem=Object.values(r.tasks).findIndex(t=>t.error)
   if(problem!==-1)graph.children[problem].click()
   if(r.state==='review'){
-   graph.children[2].click()
+   graph.children[2]?.click()
    if(r.current&&!r.include.length)action('Save paused workflow',async()=>{
     const saved=await outcome('promote',id);openDialog('Saved paused',el('pre',saved.path))
    })
@@ -855,22 +1217,37 @@ async function showOutcome(id,through){
 bind('today',today)
 bind('plan',()=>propose())
 
+async function catchUp(current){
+ const tasks=current?current.outcomes:outcomes
+ const tabs=current?current.tabs:state.tabs
+ const threads=current?current.threads:state.threads
+ const decision=tasks.find(t=>t.state==='decision')
+ const problem=tabs.find(t=>activeTab(t)&&needs(t.state))
+ const review=tasks.find(t=>needs(t.state))
+ const message=threads.find(waitingThread)
+ if(decision)return showOutcome(decision.id)
+ if(problem)return session(problem)
+ if(review)return showOutcome(review.id)
+ if(message)return thread(message,state.instance)
+ const run=!current&&state.runs.find(r=>r.id===state.attention.run)
+ if(run)return report(run)
+ $('#message').textContent=current?'No blockers reported in '+current.name+'.':state.attention.summary
+}
 async function ask(request){
  const query=typeof request==='string'?request:$('#prompt').value.trim()
  if(!query)return
  const q=query.toLowerCase()
+ const current=projectContext()
+ const key=current&&!current.local?current.name:''
+ if(current&&!current.path&&/^(plan |what changed|git |review|check)/.test(q))throw Error('Register this checkout to work on its files.')
  if(q==='today')await today()
- else if(q.startsWith('plan '))await propose(query.slice(5))
+ else if(q.startsWith('plan '))await propose(query.slice(5),key)
  else if(/what needs|catch me up|blocker|what failed/.test(q)){
   await refresh()
-  const a=state.attention
-  const tab=state.tabs.find(t=>t.id===a.tab),run=state.runs.find(r=>r.id===a.run)
-  if(tab)await session(tab)
-  else if(run)await report(run)
-  else $('#message').textContent=a.summary
+  await catchUp(current?projects().get(current.name):null)
  }else if(/^(find|open|search)\b/.test(q))findWork(query.replace(/^\S+\s*/,''))
- else if(/what changed|git status|git summary/.test(q))await project()
- else if(/^(review|check)( my)? (changes|diff|code)/.test(q))await review()
+ else if(/what changed|git status|git summary/.test(q))await project(key)
+ else if(/^(review|check)( my)? (changes|diff|code)/.test(q))await review(key)
  else if(/^(show )?(history|time travel)$/.test(q))await timeTravel(state.history[0])
  else if(/^doc /.test(q))await docs(query.slice(4))
  else if(q==='help')$('#message').textContent='Try “review my changes”, “what needs me?”, “urgent sessions first”, “rail 30”, or “doc stellar.core/tune!”.'

@@ -7428,18 +7428,17 @@ mv -f \"$file.tmp\" \"$file\""
         (open-new-session-in-project! (when-let [i (work-selection-index wk items)] (nth items i)))))
     (when (not= act "new") (compose-and-send-frame! true))))
 
-(def canvas-instance (str (now-ms)))
-
 ;; Read the desktop work model without switching views or moving the TUI cursor.
 (defn canvas-board [st]
   (let [tabs (mapv (fn [t] (assoc t :bucket (or (get-in @*triage-buckets* [(:id t) "bucket"]) "active")))
                    (tabs-summary))
         runs (or (:runs (stellar.core.jobs/job-command ["runs"])) [])
+        agenda (stellar.core.jobs/job-command ["settings"])
         clean (assoc-in st [:work :filter] "")
         part (work-triage-partition clean)
         threads (:items (inbox-board (assoc-in clean [:work :inbox-folded-open?] true)))]
     (assoc (prism-command! ["show"])
-           :instance canvas-instance :tabs tabs :runs runs
+           :instance @*boot-id* :tabs tabs :runs runs
            :active (or (when (= :stage (get-in st [:work :focus]))
                          (get-in (work-staged-entry st) [:tab :id])) (:active-tab st))
            :rail (mapv :tab-id (:visible part))
@@ -7451,7 +7450,7 @@ mv -f \"$file.tmp\" \"$file\""
            :projects (mapv (fn [p] {:name (:name p) :branch (:branch p) :path (:path p)})
                            (work-view-items (assoc-in clean [:work :view] :projects)))
            :attention (harness/attention (filterv #(= "active" (:bucket %)) tabs) runs)
-           :jobs (:jobs (stellar.core.jobs/job-command ["settings"])))))
+           :jobs (:jobs agenda) :agenda (:revision agenda))))
 
 (defn handle-rpc-msg! [fd msg]
   (let [op (str (get msg "op" (get msg "type" "")))
@@ -7689,7 +7688,7 @@ mv -f \"$file.tmp\" \"$file\""
       (let [th (first (filter #(= (get msg "id") (:id %)) (inbox-thread-items st)))
             action (get msg "action")]
         (if (and th (= (get msg "updated") (str (:updated-ms th)))
-                 (= canvas-instance (get msg "instance")))
+                 (= @*boot-id* (get msg "instance")))
           (cond
             (= action "read") (send-json-line! fd {:ok true :body (:last-body th)})
             (contains? #{"wake" "snooze"} action)
@@ -7707,7 +7706,7 @@ mv -f \"$file.tmp\" \"$file\""
             name (trim (str (or (get msg "name") "")))
             action (get msg "action")]
         (cond
-          (or (nil? tab) (not= canvas-instance (get msg "instance"))
+          (or (nil? tab) (not= @*boot-id* (get msg "instance"))
               (not= (:name tab) (get msg "expected")))
           (send-json-line! fd {:ok false :error "Session changed. Refresh and select it again."})
           (= action "focus")

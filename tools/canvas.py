@@ -14,12 +14,18 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-def prism(*args):
+def prism(*args, cwd=None):
     proc = subprocess.run(
-        [options.binary, "prism", "--", *args], capture_output=True, text=True, timeout=90
+        [options.binary, "prism", "--", *args],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        cwd=cwd,
     )
     if not proc.stdout:
-        raise ValueError("Stellar could not start. Check the terminal and run stellar doctor.")
+        raise ValueError(
+            "Stellar could not start. Check the terminal and run stellar doctor."
+        )
     return json.loads(proc.stdout)
 
 
@@ -32,15 +38,24 @@ def rpc(op, **fields):
             return json.loads(stream.readline(8 << 20))
 
 
-def layout(value=None, expected=None):
+def layout(value=None, expected=None, workspace=""):
     if not layout_path:
         if value is not None:
             raise ValueError("Layout saving is disabled in clean mode.")
         return {}
     path = layout_path
+    if workspace:
+        if not isinstance(workspace, str) or len(workspace) > 1024:
+            raise ValueError("Invalid workspace.")
+        path = path.with_name(
+            "canvas-" + hashlib.sha256(workspace.encode()).hexdigest() + ".json"
+        )
     if value is None:
         data = path.read_bytes() if path.is_file() else b""
-        return dict(value=json.loads(data) if data else None, revision=hashlib.sha256(data).hexdigest())
+        return dict(
+            value=json.loads(data) if data else None,
+            revision=hashlib.sha256(data).hexdigest(),
+        )
     if (
         not isinstance(value, dict)
         or set(value) != {"sessions", "jobs", "runs", "timeline"}
@@ -57,17 +72,33 @@ def layout(value=None, expected=None):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if path.is_symlink() or layout()["revision"] != expected:
+        if path.is_symlink() or layout(workspace=workspace)["revision"] != expected:
             raise ValueError("Another window saved a layout. Reload before saving.")
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
             f.write(json.dumps(value).encode())
         os.replace(f.name, path)
-        return layout()
+        return layout(workspace=workspace)
+
+
+def registered():
+    grants = rpc("prism", args=["projects"])["projects"]
+    return {key: str(Path(spec["root"]).resolve()) for key, spec in grants.items()}
 
 
 def dispatch(req):
     op = req.get("op")
     args = req.get("args", [])
+    cwd = Path.cwd()
+    if req.get("project"):
+        key = req["project"]
+        roots = registered()
+        if (
+            not isinstance(key, str)
+            or key not in roots
+            or roots[key] != req.get("root")
+        ):
+            raise ValueError("Project changed. Refresh and open the project again.")
+        cwd = Path(roots[key])
     if not isinstance(args, list) or not all(
         isinstance(v, str) and 0 < len(v) <= 8192 and "\x00" not in v for v in args
     ):
@@ -93,17 +124,62 @@ def dispatch(req):
         }
     ):
         cmd = [options.binary, "outcome", *args]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=45, cwd=cwd
+        )
         if not result.stdout:
-            raise ValueError("Unable to use this outcome. Check your project and refresh.")
+            raise ValueError(
+                "Unable to use this outcome. Check your project and refresh."
+            )
         return json.loads(result.stdout)
     if op == "layout":
-        return dict(ok=True, layout=layout(req.get("value"), req.get("revision")))
+        return dict(
+            ok=True,
+            layout=layout(req.get("value"), req.get("revision"), req.get("workspace")),
+        )
     if op == "board":
         board = rpc("canvas-board")
-        board["folder"] = Path.cwd().name
-        board["model"] = bool(os.getenv("STELLAR_MODEL_URL") or os.getenv("DEEPSEEK_BASE_URL"))
+        if not board.get("ok"):
+            raise ValueError(
+                "Canvas needs the current Stellar daemon. Reopen it after upgrading."
+            )
+        roots = registered()
+        board.update(
+            roots=roots,
+            cwd=str(cwd),
+            folder=cwd.name,
+            local=next((k for k, root in roots.items() if root == str(cwd)), cwd.name),
+        )
+        board["model"] = bool(
+            os.getenv("STELLAR_MODEL_URL") or os.getenv("DEEPSEEK_BASE_URL")
+        )
         return board
+    if op == "diff" and not args:
+        result = subprocess.run(
+            [
+                "git",
+                "--no-pager",
+                "--no-optional-locks",
+                "-c",
+                "core.fsmonitor=false",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--ignore-submodules=all",
+                "HEAD",
+                "--",
+            ],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=10,
+        )
+        if result.returncode:
+            raise ValueError("A first commit is needed to compare changes.")
+        return dict(
+            ok=True, diff=result.stdout[:64000], truncated=len(result.stdout) > 64000
+        )
     if op == "project":
         status = subprocess.run(
             [
@@ -121,30 +197,58 @@ def dispatch(req):
             text=True,
             errors="replace",
             timeout=10,
+            cwd=cwd,
         )
         if status.returncode:
-            raise ValueError("Start stellar canvas in the Git checkout you want to inspect.")
+            raise ValueError(
+                "Start stellar canvas in the Git checkout you want to inspect."
+            )
         return dict(ok=True, summary=status.stdout[:16000])
     if op == "plan":
-        return prism("review")
+        return prism("review", cwd=cwd)
     if op == "review" and args == ["run"]:
-        return prism("review", "run")
+        return prism("review", "run", cwd=cwd)
     if op in ("model", "advise") and len(args) == 1:
         return prism(op, args[0])
+    if op == "schedule" and len(args) == 3 and args[0] in ("pause", "enable"):
+        action, job_id, revision = args
+        agenda = rpc("jobs", args=["settings"])
+        row = next((j for j in agenda.get("jobs", []) if j["id"] == job_id), None)
+        if not row or agenda.get("revision") != revision:
+            raise ValueError("Schedule changed. Open the job again.")
+        if action == "enable" and (
+            row.get("allowed") or row.get("blocked") or row.get("runtime") != "ecvm"
+        ):
+            raise ValueError(
+                "Only authorized draft-only VM jobs can resume here. Use stellar settings."
+            )
+        return rpc("jobs", args=[action, job_id, revision])
     if op == "inspect" and len(args) == 1:
         return rpc("jobs", args=["inspect", args[0]])
     if op in ("read", "snooze", "wake") and len(args) == 3:
-        return rpc("canvas-thread", action=op, id=args[0], updated=args[1], instance=args[2])
-    if op in ("pane", "focus", "rename", "close-session", "parked", "active") and len(args) == (4 if op == "rename" else 3):
+        return rpc(
+            "canvas-thread", action=op, id=args[0], updated=args[1], instance=args[2]
+        )
+    if op in ("pane", "focus", "rename", "close-session", "parked", "active") and len(
+        args
+    ) == (4 if op == "rename" else 3):
         fields = dict(tab=args[0], expected=args[1], instance=args[2])
         if op == "rename":
             name = args[3].strip()
             if not name.isprintable() or not 1 <= len(name) <= 80:
                 raise ValueError("Use a session name of 1 to 80 printable characters.")
             fields["name"] = name
-        return rpc("manage-session", action="close" if op == "close-session" else op, **fields)
+        return rpc(
+            "manage-session", action="close" if op == "close-session" else op, **fields
+        )
     if op == "shell" and not args:
-        return rpc("new-tab", cwd=os.getcwd(), name=Path.cwd().name or "Shell", focus=False)
+        return rpc(
+            "new-tab",
+            cwd=str(cwd),
+            project=req.get("project") or cwd.name,
+            name=cwd.name or "Shell",
+            focus=False,
+        )
     if (
         op in ("ask", "set", "apply", "discard", "save", "undo", "restore", "at", "doc")
         and 1 <= len(args) <= 2
@@ -160,7 +264,8 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data):
         self.send_response(status)
         self.send_header(
-            "Content-Type", "text/html; charset=utf-8" if data is html else "application/json"
+            "Content-Type",
+            "text/html; charset=utf-8" if data is html else "application/json",
         )
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
@@ -189,7 +294,9 @@ class Handler(BaseHTTPRequestHandler):
             self.path != "/api"
             or self.headers.get("Host") != authority
             or self.headers.get("Origin") != "http://" + authority
-            or not secrets.compare_digest(self.headers.get("X-Stellar", "").encode(), token.encode())
+            or not secrets.compare_digest(
+                self.headers.get("X-Stellar", "").encode(), token.encode()
+            )
         ):
             return self.reply(403, b"{}")
         try:
@@ -211,7 +318,9 @@ if __name__ == "__main__":
     parser.add_argument("binary", help=argparse.SUPPRESS)
     parser.add_argument("page", help=argparse.SUPPRESS)
     parser.add_argument(
-        "--no-open", action="store_true", help="print the private URL without launching a browser"
+        "--no-open",
+        action="store_true",
+        help="print the private URL without launching a browser",
     )
     options = parser.parse_args()
     initial = prism("connect")
@@ -220,7 +329,9 @@ if __name__ == "__main__":
             "Canvas needs a Prism-capable daemon. Use stellar --clean canvas to try a separate workspace."
         )
     endpoint = initial["socket"]
-    layout_path = Path(initial["path"]).with_name("canvas.json") if initial.get("path") else None
+    layout_path = (
+        Path(initial["path"]).with_name("canvas.json") if initial.get("path") else None
+    )
     token = secrets.token_urlsafe(32)
     html = Path(options.page).read_bytes()
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
