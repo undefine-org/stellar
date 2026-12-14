@@ -7656,7 +7656,7 @@ mv -f \"$file.tmp\" \"$file\""
             t (create-tab! tname cmd args cwd focus? herdr-pane
                            {:project project :harness harness})]
         (compose-and-send-frame! true)
-        (send-json-line! fd {:ok true :tab {:id (:id t) :name (:name t) :pane_id (:active-pane t) :project (:project t)}})
+        (send-json-line! fd {:ok true :instance @*boot-id* :tab {:id (:id t) :name (:name t) :pane_id (:active-pane t) :project (:project t)}})
         :done)
 
       (= op "prev-tab")
@@ -7716,6 +7716,13 @@ mv -f \"$file.tmp\" \"$file\""
           (send-json-line! fd {:ok true :content (ec.vt/format (:vt-id (active-pane-obj tab)) "plain" false)})
           (or (= :work (:kind tab)) (:job-id tab))
           (send-json-line! fd {:ok false :error "Session changed. Refresh and select it again."})
+          (and (= action "line") (= 1 (count (:panes tab)))
+               (= (get msg "pane") (:id (active-pane-obj tab)))
+               (string? (get msg "line")))
+          (let [p (active-pane-obj tab)]
+            (thaw-pane-if-frozen! p)
+            (pty-send! (:pty-id p) (str (get msg "line") "\r"))
+            (send-json-line! fd {:ok true}))
           (contains? #{"parked" "active"} action)
           (send-json-line! fd (set-triage-bucket! id action))
           (= action "close")

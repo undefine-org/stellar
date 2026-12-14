@@ -78,6 +78,14 @@ const assert=require('node:assert/strict')
    assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),selected)
    await p.waitForFunction(()=>document.querySelectorAll('#railRows button:not(.projectLink)').length===2)
    await p.locator('#railRows button:not(.projectLink)').filter({hasNotText:'Unit suite'}).first().click()
+   await p.getByRole('dialog',{name:/canvas-/}).waitFor()
+   await p.fill('#body input','echo $((614+718))')
+   await p.press('#body input','Enter')
+   await wait('#body pre','1332')
+   assert(await p.evaluate(async()=>{
+    const t=state.tabs.find(x=>x.name==='Unit suite')
+    return rpc('line',[...target(t),'echo no']).then(()=>false,()=>true)
+   }))
    await action('Rename')
    await p.fill('#body input','Build console')
    await action('Save name')
@@ -196,6 +204,18 @@ const assert=require('node:assert/strict')
    await wait('#results','PAUSED')
    assert(await p.evaluate(()=>rpc('schedule',['enable','sample',state.agenda]).then(()=>false,e=>e.message.includes('draft-only'))))
    await ask('focus mode');await wait('#delta','22')
+   // Stress the renderer separately from the real daemon. Never issue
+   // operations for these fixture IDs.
+   await view('manager')
+   await p.evaluate(()=>{
+    taskFilter='Reports'
+    paint({...state,runs:Array.from({length:400},(_,i)=>({
+     id:'report-'+i,job:'CI',title:'Regression '+i,state:'DONE',worker:'ECVM'
+    }))})
+   })
+   await p.fill('#query','report-399')
+   await wait('#results','Regression 399')
+   assert.equal(await p.locator('#results button').count(),1)
    assert.deepEqual(errors,[])
    console.log('PASS canvas triage, terminal focus, history, model boundaries, drag, reload and mobile')
   }catch(e){

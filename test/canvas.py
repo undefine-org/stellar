@@ -1,14 +1,15 @@
 """Drive the packaged private workspace with a loopback model and disposable repo."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
-import shutil
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import Request, urlopen
 
 from prism import workspace
 
@@ -46,12 +47,11 @@ with (
 #+begin_src ec
 (ns test.projects (:require [stellar.project :as project]))
 (project/register! :checkout
- {:root "%s" :workflows {:enable {:control "test -s feature.py" :check "python3 feature.py"
+ {:root "CHECKOUT" :workflows {:enable {:control "test -s feature.py" :check "python3 feature.py"
  :failure "disabled" :checks {:syntax "python3 -m py_compile feature.py"} :inputs ["feature.py"] :edit ["feature.py"] :packages ["python3"]
  :edits [{:path "feature.py" :before "False" :after "True"}]}}})
 #+end_src
-"""
-            % home
+""".replace("CHECKOUT", str(home))
         )
     with workspace(binary, home) as (call, env):
 
@@ -87,8 +87,40 @@ with (
         )
         env["STELLAR_MODEL_URL"] = "http://127.0.0.1:" + str(model.server_port)
         env.update(STELLAR_ECVM_HOST="fixture", ECVM_BUILD_RELEASE="/fixture")
-        server = subprocess.Popen(
+        # A default launch cannot type even in a shell it created itself.
+        readonly = subprocess.Popen(
             [binary, "canvas", "--no-open"],
+            cwd=root,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+        )
+        try:
+            origin, token = readonly.stdout.readline().strip().split("/#")
+
+            def request(op, args):
+                req = Request(
+                    origin + "/api",
+                    data=json.dumps({"op": op, "args": args}).encode(),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": origin,
+                        "X-Stellar": token,
+                    },
+                )
+                with urlopen(req, timeout=12) as response:
+                    return json.load(response)
+
+            result = request("shell", [])
+            tab = result["tab"]
+            target = [tab["id"], tab["name"], result["instance"]]
+            assert not request("line", [*target, "echo denied"])["ok"]
+            assert request("close-session", target)["ok"]
+        finally:
+            readonly.terminate()
+            readonly.wait(timeout=10)
+        server = subprocess.Popen(
+            [binary, "canvas", "--no-open", "--interactive"],
             cwd=root,
             env=env,
             text=True,

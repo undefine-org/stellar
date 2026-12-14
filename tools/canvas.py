@@ -1,23 +1,25 @@
-"""Private loopback projection. No generic daemon, shell or eval endpoint."""
+"""Private loopback workspace. Interactive shells require explicit opt-in."""
 
 import argparse
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 
 def prism(*args, cwd=None):
     proc = subprocess.run(
         [options.binary, "prism", "--", *args],
         capture_output=True,
+        check=False,
         text=True,
         timeout=90,
         cwd=cwd,
@@ -52,10 +54,10 @@ def layout(value=None, expected=None, workspace=""):
         )
     if value is None:
         data = path.read_bytes() if path.is_file() else b""
-        return dict(
-            value=json.loads(data) if data else None,
-            revision=hashlib.sha256(data).hexdigest(),
-        )
+        return {
+            "value": json.loads(data) if data else None,
+            "revision": hashlib.sha256(data).hexdigest(),
+        }
     if (
         not isinstance(value, dict)
         or set(value) != {"sessions", "jobs", "runs", "timeline"}
@@ -125,7 +127,7 @@ def dispatch(req):
     ):
         cmd = [options.binary, "outcome", *args]
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=45, cwd=cwd
+            cmd, capture_output=True, check=False, text=True, timeout=45, cwd=cwd
         )
         if not result.stdout:
             raise ValueError(
@@ -133,10 +135,12 @@ def dispatch(req):
             )
         return json.loads(result.stdout)
     if op == "layout":
-        return dict(
-            ok=True,
-            layout=layout(req.get("value"), req.get("revision"), req.get("workspace")),
-        )
+        return {
+            "ok": True,
+            "layout": layout(
+                req.get("value"), req.get("revision"), req.get("workspace")
+            ),
+        }
     if op == "board":
         board = rpc("canvas-board")
         if not board.get("ok"):
@@ -150,6 +154,8 @@ def dispatch(req):
             folder=cwd.name,
             local=next((k for k, root in roots.items() if root == str(cwd)), cwd.name),
         )
+        for tab in board["tabs"]:
+            tab["interactive"] = (board["instance"], tab["id"]) in writable
         board["model"] = bool(
             os.getenv("STELLAR_MODEL_URL") or os.getenv("DEEPSEEK_BASE_URL")
         )
@@ -171,15 +177,18 @@ def dispatch(req):
             ],
             cwd=cwd,
             capture_output=True,
+            check=False,
             text=True,
             errors="replace",
             timeout=10,
         )
         if result.returncode:
             raise ValueError("A first commit is needed to compare changes.")
-        return dict(
-            ok=True, diff=result.stdout[:64000], truncated=len(result.stdout) > 64000
-        )
+        return {
+            "ok": True,
+            "diff": result.stdout[:64000],
+            "truncated": len(result.stdout) > 64000,
+        }
     if op == "project":
         status = subprocess.run(
             [
@@ -194,6 +203,7 @@ def dispatch(req):
                 "--ignore-submodules=all",
             ],
             capture_output=True,
+            check=False,
             text=True,
             errors="replace",
             timeout=10,
@@ -203,7 +213,7 @@ def dispatch(req):
             raise ValueError(
                 "Start stellar canvas in the Git checkout you want to inspect."
             )
-        return dict(ok=True, summary=status.stdout[:16000])
+        return {"ok": True, "summary": status.stdout[:16000]}
     if op == "plan":
         return prism("review", cwd=cwd)
     if op == "review" and args == ["run"]:
@@ -232,7 +242,7 @@ def dispatch(req):
     if op in ("pane", "focus", "rename", "close-session", "parked", "active") and len(
         args
     ) == (4 if op == "rename" else 3):
-        fields = dict(tab=args[0], expected=args[1], instance=args[2])
+        fields = {"tab": args[0], "expected": args[1], "instance": args[2]}
         if op == "rename":
             name = args[3].strip()
             if not name.isprintable() or not 1 <= len(name) <= 80:
@@ -241,14 +251,34 @@ def dispatch(req):
         return rpc(
             "manage-session", action="close" if op == "close-session" else op, **fields
         )
-    if op == "shell" and not args:
+    if op == "line" and len(args) == 4:
+        tab, expected, instance, line = args
+        pane = writable.get((instance, tab))
+        if not pane or not line.isprintable() or len(line.encode()) > 2048:
+            raise ValueError(
+                "Use one short line in a shell opened by this interactive launcher."
+            )
         return rpc(
+            "manage-session",
+            action="line",
+            tab=tab,
+            expected=expected,
+            instance=instance,
+            pane=pane,
+            line=line,
+        )
+    if op == "shell" and not args:
+        reply = rpc(
             "new-tab",
             cwd=str(cwd),
             project=req.get("project") or cwd.name,
             name=cwd.name or "Shell",
             focus=False,
         )
+        if options.interactive and reply.get("ok"):
+            tab = reply["tab"]
+            writable[reply["instance"], tab["id"]] = tab["pane_id"]
+        return reply
     if (
         op in ("ask", "set", "apply", "discard", "save", "undo", "restore", "at", "doc")
         and 1 <= len(args) <= 2
@@ -306,10 +336,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request size.")
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
-                raise ValueError("Expected an object.")
+                raise TypeError("Expected an object.")
             reply = dispatch(body)
-        except (OSError, ValueError, subprocess.SubprocessError) as e:
-            reply = dict(ok=False, error=str(e))
+        except (OSError, TypeError, ValueError, subprocess.SubprocessError) as e:
+            reply = {"ok": False, "error": str(e)}
         self.reply(200, json.dumps(reply).encode())
 
 
@@ -322,7 +352,18 @@ if __name__ == "__main__":
         action="store_true",
         help="print the private URL without launching a browser",
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="allow the private URL to run commands in new Canvas shells as you",
+    )
     options = parser.parse_args()
+    writable = {}
+    if options.interactive:
+        print(
+            "Interactive mode. Anyone with this private URL can run commands as you.",
+            file=sys.stderr,
+        )
     initial = prism("connect")
     if not initial.get("ok") or not initial.get("ticket"):
         raise SystemExit(

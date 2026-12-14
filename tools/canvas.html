@@ -203,6 +203,12 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
  #prism{top:56px;bottom:calc(56px + env(safe-area-inset-bottom));width:100%;padding:16px}
  #extras button{padding:5px}
 }
+#portfolio nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#portfolio nav button{text-align:center;padding:11px 4px}
+#projectHeading{min-width:0}
+#railRows .projectLink{margin-bottom:2px}
+#surface.scoped #sessions .list button{padding:8px 10px}
+@media(min-width:1100px){#portfolio nav{display:flex}}
 </style>
 <header>
 <div class="row"><button id="toggle" aria-label="Sessions sidebar" aria-controls="sidebar">☰</button><b><span class="logo">✦</span> Stellar</b><span id="folder"></span></div>
@@ -290,7 +296,7 @@ dialog>.spread{position:sticky;top:-1px;background:var(--panel);padding:6px 0;z-
 </aside>
 </main>
 <div class="spread" id="pinned" hidden><button id="viewPin"></button><button id="clearPin">Unpin</button></div>
-<dialog><div class="spread"><h2 id="title"></h2><button id="close">Close</button></div><div id="body"></div><nav id="actions"></nav></dialog>
+<dialog aria-labelledby="title"><div class="spread"><h2 id="title"></h2><button id="close">Close</button></div><div id="body"></div><nav id="actions"></nav></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s))
@@ -345,10 +351,12 @@ function drawCanvasProject(){
  if(!canvasKey)return
  const current=projects().get(canvasKey)
  $('#scopeName').textContent=canvasKey
+ $('#runs .grip small').textContent='Live'
  const rows=current?.outcomes||[]
  list('jobs',rows,'No tasks in this project.',outcomeRow)
  const messages=current?.threads||[]
- list('timeline',messages,'No messages in this project.',t=>item(t.title,laneNames[t.lane],t.who,()=>thread(t,state.instance)))
+ const activityBox=$('#timeline .list')
+ rebuildActivity(activityBox,current,messages)
  $('#canvasGit').hidden=!current?.path
  $('#canvasPlan').hidden=!current?.path
  if(!watch){
@@ -357,6 +365,21 @@ function drawCanvasProject(){
  }
  if(!watch)$('#runs .list').replaceChildren(el('p','Choose a session to watch its output.'))
  else if(page==='surface')watchOutput()
+}
+function rebuildActivity(box,current,messages){
+ const key=JSON.stringify([canvasKey,state.instance,current?.path,messages])
+ if(box.dataset.key===key)return
+ box.dataset.key=key
+ $('#timeline .grip small').textContent=messages.length+' messages'
+ box.replaceChildren()
+ if(current?.path){
+  const name=current.local?'':canvasKey
+  const summary=el('pre','Reading changes…')
+  box.append(button('Review changes →',()=>project(name)),summary)
+  rpc('project',[],scope(name)).then(r=>{summary.textContent=r.summary}).catch(e=>{summary.textContent=e.message})
+ }
+ for(const t of messages)box.append(item(t.title,laneNames[t.lane],t.who,()=>thread(t,state.instance)))
+ if(!box.childElementCount)box.append(el('p','No messages in this project.'))
 }
 async function watchOutput(){
  const selected=watch,id=++watchGeneration
@@ -776,7 +799,7 @@ function drawTasks(){
  box.dataset.key=key
  const restore=retainFocus(box,$('#query'))
  const groups=[
-  ['Sessions',sessionRows().map(t=>[t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t),null,t.id])],
+  ['Sessions',sessionRows().map(t=>[t.name,t.bucket==='parked'?'Parked':t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>session(t),null,t.id])],
   ['Outcomes',outcomes.map(r=>[r.goal,activity[r.state]||r.state,r.project+' · '+r.done+' of '+r.total+' checks',()=>showOutcome(r.id),r.state,r.id])],
   ['Jobs',(state.jobs||[]).map(j=>[j.title||j.id,j.state,j.id+' · '+j.live+' running · limit '+j.limit,()=>describeJob(j),null,j.id])],
   ['Reports',state.runs.map(r=>[r.title||r.job,r.state,r.job+' · '+r.worker+' · '+r.id,()=>report(r),null,r.id])]
@@ -890,6 +913,29 @@ async function session(tab){
  const text=tab.state==='work'?'Your terminal workbench':(await rpc('pane',target(tab))).content
  sessionStorage.setItem('resume:'+sessionProject(tab),tab.instance+'/'+tab.id)
  openDialog(tab.name,el('p',[tab.project,tab.state].filter(Boolean).join(' · ')),el('pre',text||'No output yet.'))
+ if(tab.interactive){
+  const line=el('input'),send=button('Send line',async()=>{
+   if(!line.value||send.disabled)return
+   line.disabled=send.disabled=true
+   try{
+    await rpc('line',[...target(tab),line.value])
+    line.value=''
+    await new Promise(resolve=>setTimeout(resolve,180))
+    const result=await rpc('pane',target(tab))
+    if(line.isConnected)$('#body pre').textContent=result.content
+   }finally{
+    line.disabled=send.disabled=false
+    if(line.isConnected)line.focus()
+   }
+  })
+  line.placeholder='Run a command on this computer'
+  line.setAttribute('aria-label','Shell input')
+  line.autocomplete='off';line.spellcheck=false;line.autocapitalize='off'
+  line.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send.click()}
+  const row=el('div','','row')
+  row.append(line,send);send.style.whiteSpace='nowrap'
+  $('#body').append(row,el('p','Sent to this host shell as you. Avoid entering secrets.','sub'))
+ }
  action('Focus in terminal',async()=>{await rpc('focus',target(tab));panel.close();await refresh()})
  action('Refresh output',()=>session(tab))
  if(tab.state!=='work')action('Watch on canvas',()=>{
@@ -994,8 +1040,8 @@ function paint(board){
   $('#source').textContent=pending.code
   $('#apply').disabled=changes(live,pending.values)==='Already live'
  }
- list('sessions',board.tabs.filter(inProject),'Create a shell or review a project.',t=>{
-  const row=item(t.name,t.state,[t.project,t.summary].filter(Boolean).join(' · '),()=>{
+ list('sessions',canvasKey?sessionRows().filter(inProject):board.tabs,'Create a shell or review a project.',t=>{
+  const row=item(t.name,t.state,canvasKey?t.summary:[t.project,t.summary].filter(Boolean).join(' · '),()=>{
    if(canvasKey){watch=t;watchOutput();return}
    return session(t)
   })
@@ -1031,7 +1077,10 @@ async function mutate(op,args,notice){
  if(state.pending){openPrism();$('#candidate').scrollIntoView({block:'nearest'})}
  if(result.ticket!==state.ticket)notify('Another edit arrived. Review the latest settings.')
 }
-bind('refresh',refresh)
+bind('refresh',()=>{
+ if(canvasKey)delete $('#timeline .list').dataset.key
+ return refresh()
+})
 function scope(key){
  return key?{project:key,root:state.roots[key]}:{}
 }
