@@ -1160,10 +1160,10 @@ function setConnState(ok){
   const b=document.getElementById('connBanner');
   if(ok){
     connFails=0;
-    if(connOffline){connOffline=false;if(b)b.style.display='none';toast('Back online');}
+    if(connOffline){connOffline=false;if(b)b.style.display='none';render(true);toast('Back online');}
   }else{
     connFails++;
-    if(connFails>=2){connOffline=true;if(b)b.style.display='flex';}
+    if(!connOffline){connOffline=true;if(b)b.style.display='flex';briefChoice=null;render(true);}
   }
 }
 function notifyStateTransitions(items){
@@ -1195,6 +1195,7 @@ async function refresh(force){
     if(!r.ok)throw new Error('http '+r.status);
     const data=await r.json();
     if(ticket!==stateRequest)return;
+    if(!data||data.ok===false)throw Error('Unavailable');
     state=data;
     setConnState(true);
     if(state&&state.boot_id){
@@ -1218,6 +1219,7 @@ async function refresh(force){
     buildThreads();
     if(document.activeElement?.id==='nowSearch'||!document.activeElement?.matches('input,select,textarea'))render(!!force);
   }catch(_){
+    if(ticket!==stateRequest)return;
     document.getElementById('connDot').className='led err';
     setConnState(false);
   }
@@ -1399,11 +1401,16 @@ function focusNeeds(){
 
 
 let briefFilter='All',briefId=null,briefChoice=null;
-function chooseAnswer(index){briefChoice=index;haptic('light');render(true)}
+let savingDecision=null;
+function chooseAnswer(index){
+ const r=(state.outcomes||[]).find(x=>x.id===briefId);
+ briefChoice=index===null||!r?null:{id:r.id,version:r.version,value:r.choices[index]};
+ haptic('light');render(true);
+}
 async function sendAnswer(version){
  const row=(state.outcomes||[]).find(r=>r.id===briefId);
- if(!row||row.version!==version||!row.choices?.[briefChoice])return toast('The decision changed. Refresh first.');
- const choice=row.choices[briefChoice];briefChoice=null;render(true);
+ if(connOffline||savingDecision||!row||row.state!=='decision'||row.version!==version||briefChoice?.id!==row.id||briefChoice.version!==version||!row.choices?.includes(briefChoice.value))return toast('The decision changed. Refresh first.');
+ const choice=briefChoice.value;briefChoice=null;savingDecision=row.id;render(true);
  try{
   const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-Stellar-Decision':'1'},
     body:JSON.stringify({op:'outcome-answer',id:row.id,version,choice})});
@@ -1414,12 +1421,15 @@ async function sendAnswer(version){
    const updated=(state.outcomes||[]).find(x=>x.id===row.id);
    if(updated?.answer===choice){haptic('done');toast('Decision recorded');return}
   }
- }catch(_){}
- toast('Could not confirm. Check the outcome before retrying.');
+ }catch(_){}finally{savingDecision=null;render(true)}
+ toast('Could not confirm. Check the task before retrying.');
 }
 function promptAnswer(r){
+ if(connOffline)return '<p>Reconnect to decide.</p>';
+ if(savingDecision)return '<p>Confirming your decision…</p>';
+ if(briefChoice&&(briefChoice.id!==r.id||briefChoice.version!==r.version||!r.choices?.includes(briefChoice.value)))briefChoice=null;
  if(!r.choices?.length)return '<p>Choose an answer in Prism on your workstation.</p>';
- if(briefChoice!==null)return `<p>Continue with <b>${esc(r.choices[briefChoice])}</b>? This resumes the remaining checks.</p><button onclick='sendAnswer(${Number(r.version)})'>Confirm decision</button> <button onclick='chooseAnswer(null)'>Back</button>`;
+ if(briefChoice!==null)return `<p>Continue with <b>${esc(briefChoice.value)}</b>? This resumes the remaining checks.</p><button onclick='sendAnswer(${Number(r.version)})'>Confirm decision</button> <button onclick='chooseAnswer(null)'>Back</button>`;
  return r.choices.map((c,i)=>`<button onclick='chooseAnswer(${i})'>${esc(c)}</button>`).join(' ');
 }
 function openBrief(id){briefChoice=null;briefId=id;haptic('light');render(true);document.querySelector('.scroll').scrollTop=0}
@@ -1434,18 +1444,18 @@ function outcomeBrief(rows){
  const cap=r=>`<div class='caption'><small>${esc(r.project)} · ${esc(r.head.slice(0,7))}</small><span class='status'>${esc(label(r))}</span></div>`;
  const steps=r=>`<div class='steps' aria-hidden='true'>${r.tasks.map(t=>`<i class='${esc(t.state)}'></i>`).join('')}</div>`;
  const row=rows.find(r=>r.id===briefId);
- if(row)return `<div class='brief'><button onclick='openBrief(null)'>← All outcomes</button><p>${esc(time(row))} · Last recorded</p>${cap(row)}<h2>${esc(row.goal)}</h2>
- ${row.question?`<div class='choice'><b>${esc(row.question)}</b>${promptAnswer(row)}</div>`:''}
+ if(row)return `<div class='brief'><button onclick='openBrief(null)'>← All tasks</button><p>${esc(time(row))} · Last recorded</p>${cap(row)}<h2>${esc(row.goal)}</h2>
+ ${row.state==='decision'&&row.question?`<div class='choice'><b>${esc(row.question)}</b>${promptAnswer(row)}</div>`:''}
  ${row.answer?`<p>Decision · ${esc(row.answer)}</p>`:''}${steps(row)}
  ${row.tasks.map(t=>`<div class='caption step'><b>${esc(names[t.name]||t.name)}</b><span>${esc(t.state)}${Number.isInteger(t.exit)?' · exit '+t.exit:''}</span></div>`).join('')}
  <p>Draft only · Verify the current revision in Prism before using this result.</p>
  <button onclick='copyText(&#39;stellar outcome show ${row.id}&#39;,&#39;Copied inspection command&#39;)'>Copy desktop command</button></div>`;
  const count=rows.filter(attention).length;
  const filtered=rows.filter(r=>briefFilter==='All'||(briefFilter==='Review'?ready(r):attention(r)));
- return `<div class='brief'><small>PRISM · LAST REPORTED</small><h2>${count?count+(count===1?' needs attention':' need attention'):'Your project work'}</h2>
+ return `<div class='brief'><small>PROJECTS · LAST REPORTED</small><h2>${count?count+(count===1?' needs attention':' need attention'):'Your project work'}</h2>
  <p>${rows.length?rows.filter(ready).length+(rows.filter(ready).length===1?' draft':' drafts')+' for review · '+rows.filter(r=>r.state==='running').length+' running':'Enable mobile summaries on a project in your personal init. Terminal output and source files stay on your workstation.'}</p>
  <div class='filters'>${['All','Attention','Review'].map(f=>`<button aria-pressed='${briefFilter===f}' onclick='filterBrief(&#39;${f}&#39;)'>${f}</button>`).join('')}</div>
- ${filtered.sort((a,b)=>attention(b)-attention(a)).map(r=>`<button class='outcome' onclick='openBrief(&#39;${r.id}&#39;)'>${cap(r)}<strong>${esc(r.goal)}</strong>${steps(r)}<div class='caption'><small>${r.tasks.filter(t=>t.state==='done').length} of ${r.tasks.length} checks</small><small>${esc(time(r))} →</small></div></button>`).join('')||'<p>No outcomes here yet.</p>'}</div>`;
+ ${filtered.sort((a,b)=>attention(b)-attention(a)).map(r=>`<button class='outcome' onclick='openBrief(&#39;${r.id}&#39;)'>${cap(r)}<strong>${esc(r.goal)}</strong>${steps(r)}<div class='caption'><small>${r.tasks.filter(t=>t.state==='done').length} of ${r.tasks.length} checks</small><small>${esc(time(r))} →</small></div></button>`).join('')||'<p>No tasks in this view.</p>'}</div>`;
 }
 function stateSig(){
   try{
@@ -2924,7 +2934,7 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catc
                [:button {:class "icon-btn" :onclick "openOmni()" :title "Search & Command" :aria-label "Search"} (icon-svg :search 17)]
                [:button {:class "icon-btn" :onclick "startVoice('copilot')" :title "Voice to Prism" :aria-label "Voice"} (icon-svg :mic 17)]
                [:button {:class "icon-btn" :onclick "openSettings()" :title "Settings & Tools" :aria-label "Settings"} (icon-svg :sliders 17)]]]
-             [:div {:class "conn-banner" :id "connBanner"} "● Reconnecting to work..."]
+             [:button {:class "conn-banner" :style "min-height:44px;width:100%" :id "connBanner" :onclick "refresh(true)"} "Offline · Last known state · Retry"]
              [:div {:id "nowBar"}
               [:div {:class "now-modes"}
                [:div {:class "seg-pill" :role "group" :aria-label "Group sessions"}
