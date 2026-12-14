@@ -32,8 +32,17 @@ Checks run in separate terminal sessions as your user on the host. Use
 trusted projects and commands. The text after `--` is an argument vector.
 Use an explicit shell for pipelines. Checks leave a shell open for debugging.
 Choose **Focus in terminal** in Prism to stage that session. For untrusted
-agent work use [ECVM jobs](JOBS.md). Canvas has no general command entry,
-evaluation, publication or grant endpoint.
+agent work use [ECVM jobs](JOBS.md). The default Canvas link cannot type into terminals.
+For a local command line, start a separate launcher with
+`stellar canvas --interactive`. Choose **+ Shell**, open that session and
+use **Send line**. This sends one line of up to 2,048 bytes to the shell.
+Use the terminal for full-screen programs, passwords and control keys.
+
+**Anyone holding an interactive URL can run commands as your user.**
+Keep the URL private and on loopback. Input is limited to single-pane
+shells that launcher created during this daemon lifetime. Existing
+terminals and managed jobs remain protected. Model suggestions have no
+execution path. There is no publication or grant endpoint.
 
 Ctrl+C in the canvas launcher closes the private link. Sessions keep running.
 Use `stellar --clean shutdown` when finished with the clean workspace.
@@ -45,43 +54,63 @@ profile to try main while keeping an older workspace running.
 
 | You want to | Start here | What happens next |
 | --- | --- | --- |
-| Catch up | **Today** | A pending decision comes first. Otherwise inspect a failed session or a report. |
-| Get a fix drafted | **Today → New outcome** | Describe the change, preview the plan and start the checks. Open the draft to inspect the patch. [Setup and scope](OUTCOMES.md) |
-| Resume a task | **Sessions** or **Tasks** | Search by project or filter by **Needs attention**. Open a session and choose **Focus in terminal** to stage it in the attached terminal. |
-| Check your edits | **Today → Run checks** | Review the three commands. Compare their output with **Pin snapshot** and **Compare with**. |
-| Arrange your workspace | **Canvas** or **Prism** | Move panels in Canvas. Preview a display change in Prism, try it live and optionally keep it. |
+| Resume | **Projects → a project** | Open the last session you inspected in this tab or choose a different one. |
+| Delegate | **New task** | Describe the change. Check the workflow, inputs and builder before starting. [Set up a workflow](OUTCOMES.md) |
+| Unblock work | **Inbox** | Answer a question, inspect a draft, investigate a failure or snooze a message for one hour. |
+| Manage a fleet | **Tasks** | Filter sessions, outcomes, jobs and reports. Open an active outcome to pause or stop it. |
+| Customize | **/ → Prism** | Ask for a change, try it live and decide whether to save it. **Done** returns to the same view. |
 
-The sidebar shows the same terminal sessions as the Loomux workbench. Use
-**☰** or **B** to toggle it. Expand a project, search or press Enter on a
-match. **+ Shell** starts a session in the current checkout. Rename a
-session or choose **End session** and confirm to close its terminals.
-Closing the dialog alone leaves them running. The Work tab and job-owned
-sessions are protected. Restart with an updated daemon before using the
-new management controls.
+**Today** is the starting point. Choose **Git summary → View diff** to
+see tracked changes since HEAD, or **Run checks** to open three checks.
+The diff is clipped at 64,000 characters. Git summary also lists untracked files.
 
-On a phone, use the bottom tabs. **☰** opens the session list. Canvas
-stacks panels for scrolling and preserves your desktop layout.
+Use **☰** or **B** to toggle the Loomux session sidebar. Choose **By status**
+for triage. Type to search across parked and active sessions. Arrow keys
+move between results and Enter opens one. **Park session** keeps the
+terminal running. Find it under **Parked** and choose **Resume in sidebar**.
+**End session** closes its terminals after confirmation. The Work tab
+and job-owned sessions are protected. Use a current daemon for these controls.
+
+**Inbox → All messages** includes quiet, handled and snoozed threads.
+Opening a message shows its latest text and linked sessions. Snoozing
+updates the shared Work view. Reading here never sends a reply or marks
+a message handled.
+
+**Projects → Open canvas** groups sessions, live output, messages and
+task history. Select a session to watch it, then open its title for controls.
+Refresh to update the Git snapshot. **All work** returns to the global
+layout. New work is available in the launch checkout and registered
+projects. Verify the displayed path before running checks. A discovered
+project with no configured root is browse-only.
+
+On a phone, use the bottom tabs for Today, Inbox, Tasks and Projects.
+Canvas stacks panels for scrolling and preserves desktop positions.
+The separate mobile app only shows opted-in outcome summaries and
+decisions. It cancels an unconfirmed choice if the version changes or
+the connection drops.
 
 ## Find the decision
 
-- **Ctrl+K** or **⌘K** searches outcomes, session names, projects, jobs and the last
-  30 runs. Enter opens the first match. Try `find failed` in Prism.
-- **Catch me up** opens a waiting, stuck or failed session, then falls back
-  to a run needing review. Exit badges use OSC 133 command markers. Ordinary
+- **Ctrl+K** or **⌘K** searches outcomes, session names, projects, jobs and all
+  reports loaded by the daemon. Enter opens the first match. Try `find failed` in Prism.
+- **Catch me up** opens a decision first, followed by blocked sessions,
+  pending drafts, messages or reports. In a project it stays within that project. Exit badges use OSC 133 command markers. Ordinary
   shells without integration may have no status. A historical failure in an
   open session can still be visible after another session fixes the cause.
 - Select a scheduled job to inspect concurrency, permissions and recent runs.
-  Select a report for its text and events. Compare it with a terminal snapshot.
+  Pausing the schedule changes the Org agenda and leaves current runs alone.
+  Only unblocked draft-only ECVM jobs may resume here. Use `stellar settings`
+  for host jobs and jobs with publication rights. Select a report for its text and events. Compare it with a terminal snapshot.
 - Drag panel titles or focus them and use arrow keys. Resize from the corner.
   Drag the background to pan, scroll over it to zoom, press F to fit and /
   to ask. **Arrange** resets positions. **Save layout** writes panel bounds
-  separately from preferences.
+  per project, separately from preferences.
 
 ## Try a change
 
 Ask `light theme and rail 32` or use the controls. Check the difference and
 the Enchant form. **Try live** updates the running environment. **Undo**
-returns to the previous display. **Keep on startup** writes only display
+returns to the previous display. **Save preferences** writes only display
 preferences. Undoing a live change leaves saved choices alone.
 
 Open **Time travel** from a history entry. The revision limits what Stellar

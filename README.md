@@ -33,9 +33,14 @@ try it live. Use [Prism and the private canvas](PRISM.md) to follow your
 own tests, inspect agent reports and keep a layout. Clean mode skips
 personal settings and disables saving. This feature follows v0.1.0.
 
+**Projects** brings sessions, messages, drafts and Git changes together.
+**Inbox** shows where you can unblock work. **Tasks** searches your fleet
+and report history. Press **/** to open Prism alongside the current project.
+Use **Canvas** to follow live output and save a panel layout per project.
+
 ## Hand a project outcome to Prism
 
-Choose **Today → New outcome**. Inspect the exact files, commands
+Choose **Today → New task**. Inspect the exact files, commands
 and builder, then start independent checks. A registered workflow can pause
 for a decision, draft a change and retest it in a fresh guest. Open **Today**
 on your phone to follow opted-in projects. Publication stays disabled.

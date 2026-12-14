@@ -1,7 +1,7 @@
 # Hand Prism a project outcome
 
 An outcome is one request with a testable finish. A workflow specifies how
-Stellar may investigate it. Try **Today → New outcome** in `stellar canvas` from a
+Stellar may investigate it. Try **Today → New task** in `stellar canvas` from a
 Git checkout. Type a goal such as “keep a failed check visible after handoff”.
 Review the revision, local files, commands, builder and editable scope before
 starting. **Today** collects work across your registered projects.

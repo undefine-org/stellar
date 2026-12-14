@@ -68,3 +68,41 @@ The phone view now waits for a tap in search. Canvas stacks its panels so
 a swipe reaches history without moving a desktop panel. Chromium exercised
 320, 390 and 768 pixel widths. Physical touch and screen reader testing
 remain open.
+
+* 2026-12-14 · Return to the same work
+
+The test was to leave a failed check open, visit another project and come
+back without losing the evidence or typing into the wrong terminal.
+
+A tab named after a closed tab's ID reproduced the worst failure. A fuzzy
+lookup followed the name. Canvas now uses the daemon boot identity, exact
+tab ID and expected title in one operation. An interactive launcher also
+remembers the original pane and rejects other sessions. We tested both
+the default denial and a real shell round trip.
+
+The project rail and inbox read the terminal's work model. Browser filters
+stay local so browsing from a phone leaves the terminal cursor alone.
+Prism opens over the current workspace. A mobile confirmation is tied to
+the version and value that were shown when the person made the choice.
+
+** Evidence
+
+A private Stellar checkout reproduced an unnamed dialog. A registered
+workflow checked the heading, drafted an aria-labelledby edit, and
+retested it in a fresh ECVM. We inspected the patch before applying it.
+Chromium then located the dialog by its computed accessible name.
+
+The configured SSH builder timed out. We staged a disposable ECVM service
+on loopback and used the workspace client with local transport. The live
+retry exercise used real guests and a scripted model. It survived a
+daemon restart at a decision and rejected a stale patch after HEAD moved.
+
+200 guest launches in 50 batches of four took 62.3 seconds summed across
+batches. Median readiness was 94 ms, p95 was 10.45 s and the slowest was
+10.59 s. Investigate the long tail before quoting latency targets.
+This measures throughput at four concurrent guests. Separately, synthetic
+receipts exercised 300 outcomes, 1,500 unique leases and 12 concurrent
+checks in 45.39 s. The browser searched 400 fixture reports.
+
+We tested Chromium phone widths and the app's rendered WebView. Physical
+device behavior and the remote SSH transport still need a separate trial.
